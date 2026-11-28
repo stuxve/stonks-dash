@@ -24,6 +24,7 @@ from . import worker as wk
 from . import stream as streammod
 from . import trlive
 from . import auth as authmod
+from . import bonds as bondsmod
 from .market import ISIN_RE, ISIN_SYMBOL, PERIODS, MockProvider, QuoteEngine, YahooProvider, normalize_currency
 from .sessions import CATALOG, DEFAULT_EXCHANGES, SessionService
 
@@ -1968,7 +1969,105 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             elif k.get("isin"):
                 extra.setdefault(k["isin"], []).append(s_)
         _tr["extra"], _tr["pending"] = extra, pending
-        tr.want(set(extra))
+        now = time.time()
+        _bonds["want"] = {i: u for i, u in list(_bonds["want"].items()) if u > now}
+        bond_isins = list(_bonds["want"])[:80]                                            # the Bonds tab
+        tr.want(set(extra) | set(bond_isins))
+
+    # ---- Bonds tab: bonds Trade Republic sells (app/bonds.py)
+    _bonds: dict = {"search": {}, "todo": [], "want": {}, "rows": {}, "raw": {}}
+    BOND_PAGE = 50
+
+    def _bond_facts(isin: str) -> dict | None:
+        key = f"trbond:{isin}"
+        return db.get_meta([key], 2 * 86400).get(key)
+
+    def _bond_worker():
+        """Background: TR's details for each listed bond, once (cached two days), a few a second."""
+        while True:
+            time.sleep(0.25)
+            if not tr.connected or not _bonds["todo"]:
+                time.sleep(1)
+                continue
+            isin = _bonds["todo"].pop(0)
+            if _bond_facts(isin):
+                continue
+            try:
+                det = tr.ask("instrument_details", isin)
+            except Exception as e:  # noqa: BLE001
+                log.info("bond details %s: %s", isin, e)
+                continue
+            _bonds["raw"][isin] = det
+            if len(_bonds["raw"]) > 300:
+                _bonds["raw"].pop(next(iter(_bonds["raw"])))
+            db.put_meta(f"trbond:{isin}", bondsmod.parse(isin, det, _bonds["rows"].get(isin)))
+
+    def _bond_item(isin: str, row: dict) -> dict:
+        f = _bond_facts(isin)
+        loading = f is None
+        if loading and isin not in _bonds["todo"]:
+            _bonds["todo"].append(isin)
+        f = f or {"isin": isin, "name": row.get("name"), "kind": None}
+        t = tr.latest.get(isin) or {}
+        last, bid, ask = t.get("p"), t.get("bid"), t.get("ask")
+        if ask and bid and ask / bid > 1.05:          # venue closed: a one-sided quote isn't a price to buy at
+            ask = None
+        buy = ask or last
+        return {**f, "years": bondsmod.years_left(f.get("maturity")),
+                "next_coupon": bondsmod.next_coupon(f.get("maturity"), f.get("freq") or 1) if f.get("maturity") else None,
+                "price": last, "bid": bid, "ask": t.get("ask"), "price_t": t.get("t"),
+                "ytm": bondsmod.ytm(buy, f.get("coupon"), f.get("maturity"), f.get("freq") or 1),
+                "ytm_at": "ask" if ask else "last" if last else None, "loading": loading}
+
+    @app.get("/api/bonds")
+    def bonds_list(q: str = "", page: int = 1):
+        """Bonds TR sells matching `q` (name, issuer, country or ISIN; empty = TR's own order), with TR's live price
+        and the yield to maturity if you bought at the ask now. Details and prices fill in over a few seconds."""
+        if not tr.connected:
+            return {"connected": False, "state": tr.state(), "items": [], "has_more": False}
+        q = q.strip()[:80]
+        page = max(1, min(int(page), 40))
+        key = (q.lower(), page)
+        hit = _bonds["search"].get(key)
+        if hit and time.time() - hit[0] < 6 * 3600:
+            rows, total = hit[1], hit[2]
+        else:
+            try:
+                res = tr.ask("search", q, "bond", page, BOND_PAGE)
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(502, f"Trade Republic search failed: {e}"[:200]) from None
+            rows = [r for r in (res.get("results") or res.get("items") or []) if r.get("isin") or r.get("instrumentId")]
+            total = res.get("resultCount") or res.get("totalCount")
+            _bonds["search"][key] = (time.time(), rows, total)
+        until = time.time() + 120
+        items = []
+        for r in rows:
+            isin = r.get("isin") or r.get("instrumentId")
+            _bonds["rows"][isin] = r
+            _bonds["want"][isin] = until                          # live prices while the tab shows them
+            items.append(_bond_item(isin, r))
+        more = (total or 0) > page * BOND_PAGE if total else len(rows) == BOND_PAGE
+        return {"connected": True, "items": items, "page": page, "total": total, "has_more": more,
+                "pending": sum(1 for i in items if i["loading"])}
+
+    @app.get("/api/bonds/raw")
+    def bonds_raw(isin: str):
+        """What TR returned for one bond (details, bondInfo, quote): to check the fields the Bonds tab reads."""
+        isin = isin.strip().upper()
+        if not re.match(r"^[A-Z]{2}[A-Z0-9]{9}\d$", isin):
+            raise HTTPException(400, "Not an ISIN")
+        det = _bonds["raw"].get(isin) or _tr_call(tr.ask, "instrument_details", isin)
+        venue = (tr.instruments.get(isin) or {}).get("venue")
+        quote = None
+        if venue:
+            try:
+                quote = tr.ask("ticker", isin, venue, timeout=6)
+            except Exception as e:  # noqa: BLE001
+                quote = {"error": str(e)[:120]}
+        return {"isin": isin, "venue": venue, "bondInfo": det.get("bondInfo"), "parsed": bondsmod.parse(isin, det),
+                "quote": quote, "detail_keys": sorted(det.keys()),
+                "details": {k: det.get(k) for k in ("name", "shortName", "issuer", "issuerDisplayName", "typeId",
+                                                     "notionalCurrency", "exchangeIds", "tags", "instrumentCategory")}}
 
     def _tr_bars(sym: str, timeframe: str, step_s: int) -> pd.DataFrame | None:
         """Intraday OHLCV from TR's price history ('1d' = the last session, '5d' = five), converted to the listing's
@@ -2041,6 +2140,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     app.state.tr = tr
     import threading as _th
     _th.Thread(target=_tr_resolver, name="stonks-tr-resolve", daemon=True).start()
+    _th.Thread(target=_bond_worker, name="stonks-tr-bonds", daemon=True).start()
     if auth.enabled:
         app.add_middleware(authmod.AuthMiddleware, auth=auth)       # outermost: nothing below runs while locked
     _stream_keep: list = [0.0, set()]           # keep-until time, last watched keys
@@ -3461,7 +3561,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         def index():
             # cache-bust JS/CSS so a rebuilt container never runs with stale browser-cached assets
             html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-            for name in ("app.js", "hours.js", "planner.js", "portfolio.js", "insights.js", "targets.js", "telegram.js", "risk.js", "ideas.js", "ranges.js", "ta.js", "ta-ind.js", "ta-ext.js", "pnlhist.js", "dividends.js", "sheet.js", "premarket.js", "trpanel.js", "lock.js", "app.css"):
+            for name in ("app.js", "hours.js", "planner.js", "portfolio.js", "insights.js", "targets.js", "telegram.js", "risk.js", "ideas.js", "ranges.js", "ta.js", "ta-ind.js", "ta-ext.js", "pnlhist.js", "dividends.js", "sheet.js", "premarket.js", "trpanel.js", "lock.js", "bonds.js", "app.css"):
                 f = STATIC_DIR / name
                 if f.exists():
                     v = hashlib.sha1(f.read_bytes()).hexdigest()[:10]

@@ -389,6 +389,16 @@ The Pi refreshes the data and runs the alerts on its own, whether or not a page 
   - It is read-only: holdings, instrument details and prices, no order calls.
   - TR may change the API (rebuild with a newer pytr) or object to automated access under its terms. Use it at your own risk.
 
+**Bonds** (the tab next to Market hours). Government and corporate bonds Trade Republic sells, from any country. It needs Trade Republic connected.
+
+- **Finding bonds.** Search by issuer, country or ISIN (*Spain*, *Bund*, *Telefónica*…); an empty search lists TR's own order, 50 at a time (*Load more*). Filter by type (government / corporate), currency and years to maturity; sort by yield, maturity, coupon or name.
+- **What each row shows.**
+  - Issuer, coupon, maturity date, years left and the next coupon date.
+  - TR's live price, in % of the face value. Hover it for the bid and ask.
+  - **Yield**: the yield to maturity if you bought now at TR's ask price, before taxes and fees, with coupons reinvested at the same rate. Accrued interest is added to the quoted price, as on the exchange. While the venue is closed and the quote is one-sided, the yield uses the last price instead.
+- **Where the facts come from.** Each bond's details are fetched from TR once, a few a second, and kept for two days, so a new search fills in over a few seconds. TR doesn't document its bond fields: the coupon, maturity and issuer type are read from several possible fields and, failing those, from the bond's name. `/api/bonds/raw?isin=…` shows what TR returned for one bond, so a field read wrongly can be fixed.
+- **Phones:** one card per bond, with the yield on the right.
+
 **Live updates while a page is open.** The page opens one Server-Sent Events connection to the Pi (SSE: a single HTTP response the server keeps writing to; `/api/events`). It tells the Pi what it's showing: your portfolio, a Markets board, or the dividends in Market hours. Every **15 s** (Settings → *Live prices*: 10 s to 1 min, or off), the Pi refreshes exactly that and pushes an event the moment the new result is ready. The page reloads only when prices actually moved; otherwise just the *Updated* clock advances. The header then reads *Updated 10:31:05 · live 15s*.
 
 - An edit (a buy, a sale, a setting that changes the numbers) is pushed to every open tab, so they all reload.
@@ -432,6 +442,8 @@ The header shows **● Pi 30s ago**: when the background refresh last updated yo
 | GET | `/api/tr` | Trade Republic feed state (`no_session`, `pending`, `connecting`, `live`, `stopped`), holdings with names, venues and tickers |
 | POST | `/api/tr/login` `{phone, tr_pin}` · `/api/tr/login/code` `{code}` · `/api/tr/reconnect` · `/api/tr/disconnect` | Log in (confirm in the TR app, or send the authenticator code), restart the feed, delete the session |
 | GET | `/api/tr/lookup?symbol=NVDA` | Look a ticker up on TR now: the instrument (ISIN, name, venue) and how it matched |
+| GET | `/api/bonds?q=spain&page=1` | Bonds TR sells matching the search: issuer, type, coupon, maturity, TR's live price and yield to maturity at the ask |
+| GET | `/api/bonds/raw?isin=ES0000012L52` | What TR returned for one bond (details, `bondInfo`, quote) and how it was read |
 | GET | `/api/tr/venues?symbol=ICOM.L` | TR's raw quote for a ticker on every venue it trades on, and which one the dashboard uses |
 | GET | `/api/tr/quote?symbol=NVDA` | TR's raw prices for a ticker (EUR last, bid, ask, previous close), how they're converted, what the dashboard shows and Yahoo's own figures |
 | PUT | `/api/tr/config` `{map: {ISIN: ticker \| "auto" \| "none"}, isin: {ticker: ISIN \| "auto" \| "none"}}` | Choices for your TR holdings, and for any other ticker |

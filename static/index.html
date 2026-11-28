@@ -18,6 +18,7 @@
     <button role="tab" data-view="portfolio"><svg class="tab-ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span><span class="long">My </span>portfolio</span></button>
     <button role="tab" data-view="ta"><svg class="tab-ic" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9"/><path d="M3 21h18"/></svg><span>Analysis</span></button>
     <button role="tab" data-view="hours"><svg class="tab-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><span class="long">Market </span>hours</span></button>
+    <button role="tab" data-view="bonds"><svg class="tab-ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h6M7 13h10M7 16h4"/><circle cx="17" cy="9" r="1.5"/></svg><span>Bonds</span></button>
   </nav>
   <div class="grow"></div>
   <span id="demo-badge" class="badge" hidden title="STONKS_PROVIDER=mock — synthetic prices">Demo data</span>
@@ -471,6 +472,9 @@
   </section>
 
   <!-- ============================ MARKET HOURS ============================ -->
+  <!-- ============================ BONDS (static/bonds.js) ============================ -->
+  <section id="view-bonds" class="view" hidden></section>
+
   <section id="view-hours" class="view" hidden>
     <div class="toolbar hours-bar">
       <div class="clock"><b id="h-clock">--:--:--</b><span id="h-date"></span><span id="h-tz" class="hint"></span></div>
@@ -712,6 +716,7 @@
 <script src="/static/sheet.js"></script>
 <script src="/static/premarket.js"></script>
 <script src="/static/trpanel.js"></script>
+<script src="/static/bonds.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

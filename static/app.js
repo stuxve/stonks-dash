@@ -916,6 +916,7 @@ window.StonksLock.ready.then(() => {
       if (state.view === "markets") await loadMarkets(silent);
       else if (state.view === "hours") { divs.load(false); pre.load(false); await hours.load(silent); }
       else if (state.view === "ta") await ta.refresh(silent);
+      else if (state.view === "bonds") await bondsTab.load();
       else await loadPortfolio(silent);
     } catch (err) {
       console.error(err);
@@ -1153,6 +1154,9 @@ window.StonksLock.ready.then(() => {
     $("#view-portfolio").hidden = v !== "portfolio";
     $("#view-hours").hidden = v !== "hours";
     $("#view-ta").hidden = v !== "ta";
+    $("#view-bonds").hidden = v !== "bonds";
+    if (v === "bonds") { bondsTab.show(); return; }
+    bondsTab.hide();
     try { localStorage.setItem("stonks.view", v); } catch {}
     hideTip();
     if (v === "ta") { ta.show(); return; }
@@ -1485,6 +1489,9 @@ window.StonksLock.ready.then(() => {
     renderTable(state.port, shownPositions(state.port, pView()));
     sheet.refreshExt();
   });
+
+  // ================================================================== Bonds tab (static/bonds.js)
+  const bondsTab = window.StonksBonds({ api, esc, $ });
 
   // ================================================================== Trade Republic live prices (static/trpanel.js)
   const trp = window.StonksTR({ api, esc, $, state });

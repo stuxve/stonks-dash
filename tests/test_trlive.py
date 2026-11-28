@@ -347,7 +347,9 @@ def test_day_change_like_the_tr_app_and_tr_stays_the_source_when_quiet(client, a
     d = client.get("/api/tr/quote?symbol=MSFT").json()
     assert d["isin"] == "US5949181045" and d["shown"]["from_tr"]
     # today's change is measured against TR's previous close, as in the app (same ratio in EUR or US$)
-    assert d["shown"]["day_pct"] == pytest.approx(d["tr_day_pct"], abs=0.05)
+    # (the shown price is handed over once a second, the raw one moves with every tick: wait for a quiet moment)
+    assert _wait(lambda: (q := client.get("/api/tr/quote?symbol=MSFT").json())["shown"]["day_pct"] is not None
+                 and abs(q["shown"]["day_pct"] - q["tr_day_pct"]) < 0.05, 15)
     pos = next(p for p in client.get("/api/portfolio?base=EUR").json()["positions"] if p["symbol"] == "MSFT")
     assert pos["live_src"] == "TR"
     # valued with TR's own euro price, as in the app (no detour through US$)
@@ -378,3 +380,26 @@ def test_venue_is_the_one_the_app_shows():
     tr._take_details("IE00BDFL4P12", {"shortName": "Div. Commodity", "exchangeIds": ["LSX", "TDG", "TIB", "XPAR"],
                                       "exchanges": [{"slug": "XPAR", "active": False}, {"slug": "LSX", "active": True}]})
     assert tr.instruments["IE00BDFL4P12"]["venue"] == "TIB" and "XPAR" not in tr.instruments["IE00BDFL4P12"]["venues"]
+
+
+# ---------------------------------------------------------------------------------------------- Bonds tab
+def test_bonds_tab_lists_tr_bonds_with_yield(client, app):
+    _setup(client)
+    assert client.get("/api/bonds").json()["connected"] is False
+    _tr_live(client, app)
+
+    def filled():
+        d = client.get("/api/bonds").json()
+        _live_job(app)                                       # subscribes the listed bonds' prices
+        return d["items"] and all(i.get("coupon") is not None and i.get("price") for i in d["items"]) and d
+    d = _wait(filled, 30)
+    assert d, client.get("/api/bonds").json()
+    by = {i["isin"]: i for i in d["items"]}
+    es = by["ES0000012L52"]
+    assert es["kind"] == "government" and es["coupon"] == 3.45 and es["maturity"] == "2043-07-31" and es["currency"] == "EUR"
+    assert es["ytm"] and 3.0 < es["ytm"] < 4.5 and es["years"] > 15        # bought below par: yield above the coupon
+    assert by["XS2462605671"]["kind"] == "corporate" and by["US91282CJZ59"]["freq"] == 2
+    assert client.get("/api/bonds?q=telefonica").json()["items"][0]["isin"] == "XS2462605671"
+    raw = client.get("/api/bonds/raw?isin=ES0000012L52").json()
+    assert raw["bondInfo"]["interestRate"] == 3.45 and raw["parsed"]["coupon"] == 3.45
+    assert client.get("/api/bonds/raw?isin=nope").status_code == 400

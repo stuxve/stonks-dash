@@ -622,6 +622,16 @@ class FakeTRApi:
         "IE00BKM4GZ66": ("iShares Core MSCI EM IMI (Acc)", "IS3N", "IS3N", ["LSX"], "fund", 35.0),
     }
 
+    # ISIN -> (name, issuer, coupon %, maturity, currency, price %, issuer class)
+    BONDS = {
+        "ES0000012L52": ("Spain 3.45% 31/07/2043", "Kingdom of Spain", 3.45, "2043-07-31", "EUR", 98.2, "Government"),
+        "DE0001102614": ("Bund 2.10% 15/11/2029", "Federal Republic of Germany", 2.10, "2029-11-15", "EUR", 99.1, "Government"),
+        "US91282CJZ59": ("US Treasury 4.00% 15/02/2034", "United States of America", 4.00, "2034-02-15", "USD", 97.4, "Government"),
+        "FR0013508470": ("France OAT 0.00% 25/02/2027", "French Republic", 0.0, "2027-02-25", "EUR", 98.0, "Government"),
+        "XS2462605671": ("Telefonica Emisiones 4.183% 21/11/2033", "Telefónica Emisiones", 4.183, "2033-11-21", "EUR", 101.3, "Corporate"),
+        "XS2554487905": ("Volkswagen Intl 3.875% 29/03/2029", "Volkswagen International Finance", 3.875, "2029-03-29", "EUR", 100.6, "Corporate"),
+    }
+
     def __init__(self, phone, pin, holdings=None, confirm_after: float = 1.0, drop_after: int | None = None,
                  no_ask: bool = False, needs_code: bool = False, price_of: Callable[[str], float | None] | None = None):
         import requests
@@ -635,6 +645,7 @@ class FakeTRApi:
         self._q: asyncio.Queue | None = None
         self._n = self._recvs = 0
         self._px = {i: c[5] for i, c in self.CATALOG.items()}
+        self._px.update({i: b[5] for i, b in self.BONDS.items()})
         self._px.update({h[0]: h[3] for h in self.holdings})
         self.price_of = price_of                 # ISIN -> EUR price to start from (demo: the dashboard's prices)
 
@@ -676,6 +687,13 @@ class FakeTRApi:
             {"isin": h[0], "netSize": str(h[2]), "averageBuyIn": str(h[3])} for h in self.holdings]}]})
 
     async def instrument_details(self, isin):
+        if isin in self.BONDS:
+            n, iss, cpn, mat, ccy, _, klass = self.BONDS[isin]
+            return await self._sub({"type": "instrument", "id": isin}, {
+                "shortName": n, "name": n, "issuerDisplayName": iss, "notionalCurrency": ccy, "typeId": "bond",
+                "exchangeIds": ["LSX"], "exchanges": [{"slug": "LSX", "active": True}],
+                "bondInfo": {"interestRate": cpn, "maturityDate": mat, "issuerClassification": klass,
+                             "interestPaymentFrequency": "SEMI_ANNUAL" if ccy == "USD" else "ANNUAL", "minimumTradingVolume": 1}})
         c = self.CATALOG.get(isin)
         h = next((x for x in self.holdings if x[0] == isin), None)
         if c is None and h is None:
@@ -687,6 +705,11 @@ class FakeTRApi:
 
     async def search(self, query, asset_type="stock", page=1, page_size=20, **_):
         q = str(query).lower()
+        if asset_type == "bond":
+            hits = [{"isin": i, "name": b[0], "type": "bond"} for i, b in self.BONDS.items()
+                    if not q or q in b[0].lower() or q in b[1].lower() or q == i.lower()]
+            return await self._sub({"type": "neonSearch", "data": {"q": query}},
+                                   {"results": hits[(page - 1) * page_size: page * page_size], "resultCount": len(hits)})
         hits = [{"isin": i, "name": c[0], "type": c[4]} for i, c in self.CATALOG.items()
                 if (c[4] == asset_type or asset_type is None)
                 and (q == c[1].lower() or q == c[2].lower() or any(w in c[0].lower() for w in q.split() if len(w) > 3))]

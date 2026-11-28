@@ -802,7 +802,7 @@ tr.earn-soon td:first-child { box-shadow: inset 3px 0 0 #f5a524; }
   #base-seg button { padding: 3px 8px; font-size: 12px; }
   .icon-btn { width: 34px; height: 34px; }
   /* tabs become a bottom navigation bar */
-  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; order: 0; width: auto; display: grid; grid-template-columns: repeat(4, 1fr);
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; order: 0; width: auto; display: grid; grid-template-columns: repeat(5, 1fr);
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(14,16,20,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--border); }
   .tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; font-size: 10.5px; font-weight: 600; border-radius: 10px; }
   .tabs button.active { background: none; color: var(--text-strong); }
@@ -996,4 +996,27 @@ body.locked > *:not(#lockscreen) { display: none !important; }
   .hours-bar > .clock { flex: 1 1 100%; min-width: 0; }
   .clock span { white-space: normal; }
   .badge { white-space: nowrap; }
+}
+
+/* ---- Bonds tab (static/bonds.js) */
+.bonds-bar { flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.bonds-bar .filter { flex: 1 1 320px; min-width: 220px; }
+.bd-note { margin: 4px 0 10px; }
+.bonds-table .bd-name { min-width: 240px; }
+.bonds-table .sub { color: var(--muted); font-size: 11px; }
+.pill.bd-government { color: #7aa2ff; border-color: rgba(122,162,255,.4); }
+.pill.bd-corporate { color: #f5a524; border-color: rgba(245,165,36,.4); }
+.bd-more { display: flex; align-items: center; gap: 12px; margin: 10px 0 20px; }
+.bd-list { display: none; }
+@media (max-width: 720px) {
+  .bonds-bar .filter { flex: 1 0 100%; width: 100%; }
+  .tabs button { font-size: 10px; }
+  #view-bonds .table-wrap { display: none; }
+  .bd-list { display: block; }
+  .bd-card { display: flex; justify-content: space-between; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--border); }
+  .bd-c-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .bd-c-main b { font-size: 14px; color: var(--text-strong); }
+  .bd-c-num { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+  .bd-c-num b { font-size: 16px; }
+  .bd-card .sub { color: var(--muted); font-size: 12px; }
 }
