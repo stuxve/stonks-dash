@@ -1527,7 +1527,7 @@ window.StonksLock.ready.then(() => {
 
   // ================================================================== phones: sideways-scrolling rows show a fade
   // on the side that has more (toolbars, board chips, sub-tabs, period buttons)
-  const SCROLLERS = ".toolbar, .boardbar, .subnav-tabs, .ta-tools, #board-chips, .seg-scroll";
+  const SCROLLERS = ".boardbar, .subnav-tabs, .ta-tools, #board-chips, .toolbar .seg";
   const markMore = (el) => {
     const more = el.scrollWidth - el.clientWidth > 4;
     el.classList.toggle("more-r", more && el.scrollLeft + el.clientWidth < el.scrollWidth - 4);

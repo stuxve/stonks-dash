@@ -1020,3 +1020,16 @@ body.locked > *:not(#lockscreen) { display: none !important; }
   .bd-c-num b { font-size: 16px; }
   .bd-card .sub { color: var(--muted); font-size: 12px; }
 }
+
+/* ---- phones: control rows wrap onto more lines instead of hiding controls off-screen (the tab rows and the
+   drawing tools keep scrolling sideways); inputs at 16 px so iOS Safari doesn't zoom in when you tap one */
+@media (max-width: 720px) {
+  .toolbar:not(.ta-tools) { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; -webkit-mask-image: none; mask-image: none; }
+  .toolbar:not(.ta-tools) > * { flex: 0 1 auto; max-width: 100%; min-width: 0; }
+  .toolbar .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .toolbar .seg::-webkit-scrollbar { display: none; }
+  .toolbar .filter, #m-filter { flex: 1 1 100% !important; width: 100% !important; }
+  .toolbar .ctl select { max-width: 60vw; }
+  input, select, textarea { font-size: 16px !important; }
+  .lock-card input { font-size: 18px !important; }
+}
