@@ -807,8 +807,8 @@ window.StonksLock.ready.then(() => {
       return `<button class="ml-row" data-sym="${esc(sym)}" ${man ? "disabled" : ""}>
         <span class="ml-logo" style="background:hsl(${hueOf(sym || p.display_name || "?")} 45% 38%)">${esc((sym || p.display_name || "?").replace(/^\^/, "").replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase())}</span>
         <span class="ml-main"><b>${esc(p.display_name || sym)}</b><span>${fmtNum(p.quantity)} · ${esc(sym)}${p.lots ? ` · ${p.lots.length} lots` : ""}</span></span>
-        <span class="ml-num"><b ${tickAttr(sym)}>${p.ok ? fmtMoney(p.value, b) : "n/a"}</b>${(mdc = dualCcy(p, d))?.vccy ? `<span class="dual">≈ ${fmtMoney(mdc.value(p.value), mdc.vccy)}</span>` : ""}<span class="${cls(p.pnl_pct)}">${arrow(p.pnl_pct)} ${p.pnl_pct == null ? "—" : Math.abs(p.pnl_pct).toFixed(2) + " %"}</span>
-          <span class="ml-day ${cls(p.changes?.["1D"])}">today ${fmtPct(p.changes?.["1D"])}</span>${sym ? extBadge(sym, p.price_currency, p) : ""}</span></button>`;
+        <span class="ml-num"><b ${tickAttr(sym)}>${p.ok ? fmtMoney(p.value, b) : "n/a"}</b>${(mdc = dualCcy(p, d))?.vccy ? `<span class="dual">≈ ${fmtMoney(mdc.value(p.value), mdc.vccy)}</span>` : ""}<span class="ml-pnl ${cls(p.pnl)} ${tkCls(sym)}">${p.pnl == null ? "—" : `${fmtSigned(p.pnl, b)} · ${arrow(p.pnl_pct)} ${p.pnl_pct == null ? "—" : Math.abs(p.pnl_pct).toFixed(2) + " %"}`}</span>
+          <span class="ml-day ${cls(p.changes?.["1D"])}">today ${p.day_pnl != null ? `${fmtSigned(p.day_pnl, b)} · ` : ""}${fmtPct(p.changes?.["1D"])}</span>${sym ? extBadge(sym, p.price_currency, p) : ""}</span></button>`;
     }).join("") + `<div class="ml-total"><span>Total · ${list.length} positions</span><b>${fmtMoney(t.value, b)}</b><span class="${cls(t.pnl)}">${fmtSigned(t.pnl, b)} (${fmtPct(t.pnl_pct)})</span></div>`
       : '<div class="empty">No positions yet.</div>';
   }
