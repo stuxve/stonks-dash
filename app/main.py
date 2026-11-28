@@ -2311,6 +2311,27 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
                           "day_pct": (yq.changes or {}).get("1D") if yq else None, "last_bar": yq.last_date if yq else None,
                           "via": engine.sources.get(sym)}}
 
+    @app.get("/api/tr/venues")
+    def tr_venues(symbol: str):
+        """Every venue TR lists a ticker's instrument on, with TR's raw quote there (EUR): to find which one the
+        TR app shows when the dashboard's price differs."""
+        sym = symbol.strip().upper()
+        isin = next((i for i, v in _tr_all().items() if sym in v), None) or (_tr_isin_known(sym) or {}).get("isin")
+        if not isin:
+            raise HTTPException(404, f"No Trade Republic instrument for {sym}")
+        det = _tr_call(tr.ask, "instrument_details", isin)
+        ids = det.get("exchangeIds") or [e.get("slug") for e in det.get("exchanges") or [] if e.get("slug")]
+        quotes = {}
+        for v in ids:
+            try:
+                raw = tr.ask("ticker", isin, v, timeout=6)
+                quotes[v] = {k: raw.get(k) for k in ("last", "bid", "ask", "pre", "open", "close", "qualityId") if k in raw}
+            except Exception as e:  # noqa: BLE001
+                quotes[v] = {"error": f"{type(e).__name__}: {e}"[:120]}
+        return {"symbol": sym, "isin": isin, "used": (tr.instruments.get(isin) or {}).get("venue"),
+                "exchangeIds": ids, "exchanges": det.get("exchanges"), "quotes": quotes,
+                "detail_keys": sorted(det.keys())}
+
     @app.get("/api/tr/lookup")
     def tr_lookup(symbol: str):
         """Look a ticker up on Trade Republic now (ignores the cache): which instrument, and how it was matched."""
