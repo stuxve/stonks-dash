@@ -364,3 +364,17 @@ def test_day_change_like_the_tr_app_and_tr_stays_the_source_when_quiet(client, a
     tr.api.recv = quiet
     time.sleep(4)
     assert eng.live_fresh("MSFT")
+
+
+def test_venue_is_the_one_the_app_shows():
+    # the instrument's own trading venue, else TIB, else Lang & Schwarz; inactive venues are skipped
+    assert trlive.pick_venue("TIB", ["LSX", "TDG", "TIB"]) == "TIB"
+    assert trlive.pick_venue({"slug": "TDG"}, ["LSX", "TDG"]) == "TDG"
+    assert trlive.pick_venue(None, ["LSX", "TDG", "XETR", "TIB"]) == "TIB"
+    assert trlive.pick_venue("XPAR", ["LSX", "TDG"]) == "LSX"
+    assert trlive.pick_venue(None, ["BHS"]) == "BHS" and trlive.pick_venue(None, []) is None
+    tr = trlive.TRLive.__new__(trlive.TRLive)
+    tr.instruments = {}
+    tr._take_details("IE00BDFL4P12", {"shortName": "Div. Commodity", "exchangeIds": ["LSX", "TDG", "TIB", "XPAR"],
+                                      "exchanges": [{"slug": "XPAR", "active": False}, {"slug": "LSX", "active": True}]})
+    assert tr.instruments["IE00BDFL4P12"]["venue"] == "TIB" and "XPAR" not in tr.instruments["IE00BDFL4P12"]["venues"]

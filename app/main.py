@@ -2329,6 +2329,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             except Exception as e:  # noqa: BLE001
                 quotes[v] = {"error": f"{type(e).__name__}: {e}"[:120]}
         return {"symbol": sym, "isin": isin, "used": (tr.instruments.get(isin) or {}).get("venue"),
+                "tradingVenue": det.get("tradingVenue"), "primaryExchange": det.get("primaryExchange"),
                 "exchangeIds": ids, "exchanges": det.get("exchanges"), "quotes": quotes,
                 "detail_keys": sorted(det.keys())}
 

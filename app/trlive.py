@@ -173,6 +173,21 @@ def tick_pre(payload: dict) -> float | None:
         return None
 
 
+def pick_venue(trading_venue, ids: list[str]) -> str | None:
+    """The venue whose quote the TR app shows: the instrument's own `tradingVenue`, else TIB, else Lang & Schwarz
+    (LSX), else the first one. (For an ETF quoted on both, the app showed TIB's price, while LSX's last price had
+    stayed at its closing bid.)"""
+    tv = trading_venue
+    if isinstance(tv, dict):
+        tv = tv.get("slug") or tv.get("id") or tv.get("exchangeId")
+    if isinstance(tv, str) and tv in ids:
+        return tv
+    for v in ("TIB", "LSX"):
+        if v in ids:
+            return v
+    return ids[0] if ids else None
+
+
 def _auth_ended(e: Exception) -> bool:
     """TR refused the session itself (logged out), as opposed to a network hiccup or a TR outage."""
     r = getattr(e, "response", None)
@@ -411,10 +426,14 @@ class TRLive:
         return self.instruments[isin]
 
     def _take_details(self, isin: str, payload: dict):
-        ids = payload.get("exchangeIds") or [e.get("slug") for e in payload.get("exchanges") or [] if e.get("slug")]
-        syms = {str(e.get("symbolAtExchange") or "").upper() for e in payload.get("exchanges") or []} - {""}
+        exch = payload.get("exchanges") or []
+        ids = payload.get("exchangeIds") or [e.get("slug") for e in exch if e.get("slug")]
+        inactive = {e.get("slug") for e in exch if e.get("active") is False}
+        live_ids = [i for i in ids if i not in inactive] or ids
+        syms = {str(e.get("symbolAtExchange") or "").upper() for e in exch} - {""}
         self.instruments[isin] = {"name": payload.get("shortName") or payload.get("name"),
-                                  "venue": "LSX" if "LSX" in ids else (ids[0] if ids else None),
+                                  "venue": pick_venue(payload.get("tradingVenue"), live_ids),
+                                  "venues": live_ids,
                                   "error": None if ids else "Not traded on any Trade Republic venue",
                                   "intl": str(payload.get("intlSymbol") or "").upper() or None,
                                   "home": str(payload.get("homeSymbol") or "").upper() or None,
