@@ -424,7 +424,8 @@ window.StonksLock.ready.then(() => {
   }
   function noMoves(p) {
     const x = state.movesMiss?.[p.symbol];
-    if (!x) return `<td class="num"><span class="sub" title="Loading the last year of daily prices…">…</span></td>`;
+    // same three lines as the filled cell, so the rows don't grow when the data lands
+    if (!x) return `<td class="num wkcell" title="Loading the last year of daily prices…"><i class="sk"></i><br><i class="sk"></i><div class="sub"><i class="sk sm"></i></div></td>`;
     const tip = `Yahoo hasn't returned a year of daily prices for ${p.symbol} (${x.closes} closes${x.first ? ` since ${x.first}` : ""}). Retrying every minute.`;
     return `<td class="num"><span class="sub warn-t" title="${esc(tip)}">no history</span></td>`;
   }
@@ -788,12 +789,12 @@ window.StonksLock.ready.then(() => {
   const tkOn = (sym) => !!sym && (live.rt || (state.ticks?.[sym]?.src === "TR" && Date.now() - state.ticks[sym].at < 120e3));
   function tkCls(sym) {
     const k = tkOn(sym) ? state.ticks?.[sym] : null;
-    return k && k.moved && Date.now() - k.at < 1500 ? (k.dir > 0 ? "tk tk-up" : k.dir < 0 ? "tk tk-dn" : "") : "";
+    return k && k.moved && Date.now() - k.at < 1000 ? (k.dir > 0 ? "tk tk-up soft" : k.dir < 0 ? "tk tk-dn soft" : "") : "";
   }
   function tickAttr(sym) {
     if (!tkOn(sym)) return "";
     const k = state.ticks?.[sym];
-    const fresh = k && k.moved && Date.now() - k.at < 1500;
+    const fresh = k && k.moved && Date.now() - k.at < 1000;
     const px = (v) => (v == null ? "—" : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
     const venue = k?.venue === "LSX" || !k?.venue ? "Lang & Schwarz" : k.venue;
     const tip = k?.src === "TR" ? `${venue} via Trade Republic, ${new Date(k.t).toLocaleTimeString()}: last price${k.bid != null && k.ask != null ? ` (bid ${px(k.bid)}, ask ${px(k.ask)})` : ""}${k.pre ? `, today vs ${px(k.pre)} (previous close there)` : ""}${k.eur ? `, ${px(k.eur)} € converted` : ""}`
@@ -1008,7 +1009,9 @@ window.StonksLock.ready.then(() => {
     const by = Object.fromEntries(list.map((t) => [t.s, t]));
     for (const t of list) {
       const prev = state.ticks[t.s];
-      state.ticks[t.s] = { t: t.t, at: Date.now(), p: t.p, dir: prev && t.p !== prev.p ? Math.sign(t.p - prev.p) : prev?.dir || 0, moved: !prev || t.p !== prev.p,
+      // flash only for a real move (≥ 0.02% since the last flash): bid/ask midpoints wobble every second
+      const fp = prev?.fp ?? prev?.p, big = !prev || !fp || Math.abs(t.p - fp) / fp >= 2e-4;
+      state.ticks[t.s] = { t: t.t, at: Date.now(), p: t.p, fp: big ? t.p : fp, dir: big && prev ? Math.sign(t.p - fp) : prev?.dir || 0, moved: !!prev && big,
         src: t.src, bid: t.bid, ask: t.ask, eur: t.eur, eur_pre: t.eur_pre, venue: t.venue, pre: t.pre };
     }
     badgeFresh(Date.now() / 1000 + badge.skew);
@@ -1097,6 +1100,13 @@ window.StonksLock.ready.then(() => {
   let feedInfo = null;
   function feedState() {
     const f = feedInfo;
+    // Trade Republic ticks count as live too: with TR streaming, Yahoo's feed being off isn't a problem
+    const trN = Object.values(state.ticks || {}).filter((k) => k.src === "TR" && Date.now() - k.at < 120e3).length;
+    const trLine = trN ? `Trade Republic: ${trN} tickers streaming` : "Trade Republic: not streaming";
+    if (trN) {
+      const y = !f ? "" : !f.connected ? "Yahoo feed off" : `Yahoo feed on`;
+      return { text: `live · Trade Republic`, warn: false, detail: [trLine, y && `${y}${f?.error ? ` — ${f.error}` : ""}`].filter(Boolean).join("\n") };
+    }
     if (!f) return { text: "real-time", warn: false, detail: "" };
     const now = Date.now() / 1000 + badge.skew;
     const per = Object.entries(f.per_symbol || {});
@@ -1161,8 +1171,14 @@ window.StonksLock.ready.then(() => {
 
   // tabs
   $$(".tabs button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
+  // each tab keeps its own scroll position (a new tab opens at the top, not where the last one was)
+  const viewScroll = {};
+  try { history.scrollRestoration = "manual"; } catch {}   // a reload starts at the top: no jump once data lands
   function switchView(v) {
+    if (state.view && state.view !== v) viewScroll[state.view] = scrollY;
+    const changedView = state.view !== v;
     state.view = v;
+    if (changedView) requestAnimationFrame(() => scrollTo(0, viewScroll[v] || 0));
     $("#view-portfolio").style.minHeight = "";                   // height held after collapsing lots
     setTimeout(schedule, 0);
     $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));

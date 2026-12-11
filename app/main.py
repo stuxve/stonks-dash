@@ -5,6 +5,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
+import threading
 import re
 import time
 import datetime as dt
@@ -208,15 +209,29 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         _fps[key] = fp
         bus.publish("update", {"key": key, "at": time.time(), "changed": changed})
 
+    _rewarm = {"t": None}
+
     def _on_clear():
         _fps.clear()
         bus.publish("clear", {"at": time.time()})
+        # an edit dropped every cached result: recompute the slow ones in the background a few seconds later
+        # (debounced, so a burst of edits costs one pass) instead of on the next click
+        w = getattr(app.state, "worker", None)
+        if w is None or os.getenv("STONKS_NO_WARMUP") == "1":
+            return
+        if _rewarm["t"]:
+            _rewarm["t"].cancel()
+        t = threading.Timer(5.0, lambda: [w.run_now(n) for n in ("portfolio", "levels", "moves", "warm")])
+        t.daemon = True
+        t.start()
+        _rewarm["t"] = t
 
     snap = wk.Snapshots(on_put=_on_put, on_clear=_on_clear)
     app.state.snap, app.state.bus = snap, bus
     QUOTE_TTL = max(30.0, engine.recent_ttl)
     SETTINGS_AFFECTING_DATA = {"base_currency", "benchmark", "price_sources", "account_fees", "ranges", "alerts",
-                               "sell_targets", "worker", "risk_proxies"}
+                               "sell_targets", "worker", "risk_proxies", "fund_profiles", "fund_ter", "tax_brackets",
+                               "tax_prior_losses"}
     BASE_QUOTE_TTL = engine.recent_ttl
 
     def _live_raw() -> int:
@@ -828,9 +843,12 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     # ------------------------------------------------------------------ taxes (Spain)
     @app.get("/api/tax")
     def tax_view(year: int | None = None):
+        year = year or date.today().year
+        return snap.get_or(f"tax:{year}", 10 * 60, lambda: _tax_view(year))
+
+    def _tax_view(year: int):
         cur_base = "EUR"   # Spanish IRPF is always computed in euros
         today = date.today()
-        year = year or today.year
         st = db.get_settings()
         brackets = st.get("tax_brackets") or tax.DEFAULT_BRACKETS
         prior = st.get("tax_prior_losses") or {}
@@ -1327,6 +1345,11 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     @app.get("/api/risk")
     def risk_view(base: str | None = None, years: int = Query(3, ge=1, le=10), bench: str | None = None):
         base = base_or_default(base)
+        bench = (bench or "").upper() or None
+        # cached like the portfolio (any edit clears it); the worker keeps the default view warm
+        return snap.get_or(f"risk:{base}:{years}:{bench or ''}", 15 * 60, lambda: _risk_view(base, years, bench))
+
+    def _risk_view(base: str, years: int, bench: str | None):
         lots, _sells, _divs, fr = _context(base)
         rows, tot, _ = _open_rows(base, lots, fr)
         settings = db.get_settings()
@@ -1867,6 +1890,20 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         b = base_or_default(None)
         snap.refresh(f"perf:{b}", lambda: _performance(b))
 
+    def _job_warm():
+        """Keep the slower Portfolio sub-tabs ready (Risk, Exposure, Taxes), so they open at once."""
+        b = base_or_default(None)
+        rs = db.get_settings().get("risk") or {}
+        years = int(rs.get("years") or 3)
+        bench = str(rs.get("benchmark") or "IWDA.AS").upper()
+        for key, fn in ((f"risk:{b}:{years}:{bench}", lambda: _risk_view(b, years, bench)),
+                        (f"expo:{b}", lambda: _exposure_view(b)),
+                        (f"tax:{date.today().year}", lambda: _tax_view(date.today().year))):
+            try:
+                snap.refresh(key, fn)
+            except Exception as e:  # noqa: BLE001
+                log.info("warming %s failed: %s", key, e)
+
     def _alert_iv() -> float:
         return max(5, int(monitor.config().get("interval_min") or 15)) * 60
 
@@ -2366,6 +2403,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
                3 * 3600, 6 * 3600, delay_s=175),
         wk.Job("earnings", "Earnings dates", lambda: snap.refresh("earnings", _earnings), 6 * 3600, 6 * 3600, delay_s=160),
         wk.Job("performance", "P&L history", _job_performance, 3600, 6 * 3600, delay_s=190),
+        wk.Job("warm", "Risk, exposure and taxes", _job_warm, 15 * 60, 2 * 3600, delay_s=220),
         wk.Job("summary", "Daily summary clock", monitor.tick, 60, 60, delay_s=30),
         wk.Job("live", "Live prices for open pages", _job_live, 3, 3, delay_s=0),
     ], busy=lambda: wk.in_busy_window() or _held_crypto())
@@ -3550,6 +3588,9 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     @app.get("/api/exposure")
     def exposure_view(base: str | None = None):
         base = base_or_default(base)
+        return snap.get_or(f"expo:{base}", 15 * 60, lambda: _exposure_view(base))
+
+    def _exposure_view(base: str):
         lots, _sells, _divs, fr = _context(base)
         rows, _, _ = _open_rows(base, lots, fr)
         syms = sorted({r["symbol"] for r in rows if r.get("symbol") and r["manual_price"] is None})

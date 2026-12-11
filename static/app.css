@@ -985,14 +985,10 @@ table.grid .pm-det td { white-space: normal; }
 
 .suggest li.noprice b, .suggest li.noprice small { opacity: .55; }
 
-.status.rt::before { content: "●"; color: var(--down); margin-right: 5px; animation: rtpulse 1.6s ease-in-out infinite; }
+.status.rt::before { content: "●"; color: var(--up); margin-right: 5px; animation: rtpulse 1.6s ease-in-out infinite; }
 @keyframes rtpulse { 50% { opacity: .25; } }
 
 /* real-time: a price that just changed flashes; a dot marks tickers with a trade in the last 2 minutes */
-.tk.tk-up { animation: tkup 1.4s ease-out; }
-.tk.tk-dn { animation: tkdn 1.4s ease-out; }
-@keyframes tkup { 0% { background: rgba(var(--up-rgb), .45); } 100% { background: transparent; } }
-@keyframes tkdn { 0% { background: rgba(var(--down-rgb), .45); } 100% { background: transparent; } }
 .tk { border-radius: 3px; padding: 0 2px; }
 .tk.tk-live::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--up); margin-left: 4px; vertical-align: 2px; }
 .status.feed-warn { color: var(--warn); }
@@ -1235,3 +1231,22 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .row-actions .auto-btn { color: var(--accent-ink); font-weight: 600; }
 .row-actions .auto-btn.on { color: var(--muted); font-weight: 500; }
 .rb .m.stop.auto { background: var(--down); width: 3px; }
+
+/* ---- calmer live updates: the price that moved gets a light tint for under a second; the figures computed
+   from it (value, P&L…) only a fainter one */
+.tk.tk-up { animation: tkup .9s ease-out; }
+.tk.tk-dn { animation: tkdn .9s ease-out; }
+.tk.tk-up.soft { animation-name: tkup-soft; }
+.tk.tk-dn.soft { animation-name: tkdn-soft; }
+@keyframes tkup { 0% { background: rgba(var(--up-rgb), .24); } 100% { background: transparent; } }
+@keyframes tkdn { 0% { background: rgba(var(--down-rgb), .22); } 100% { background: transparent; } }
+@keyframes tkup-soft { 0% { background: rgba(var(--up-rgb), .1); } 100% { background: transparent; } }
+@keyframes tkdn-soft { 0% { background: rgba(var(--down-rgb), .09); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .tk.tk-up, .tk.tk-dn { animation: none; } }
+
+/* placeholders while a column's data is still loading (same height as the filled cell: no jump when it lands) */
+.sk { display: inline-block; width: 46px; height: 9px; border-radius: 4px; background: var(--border); vertical-align: middle;
+  animation: sk-pulse 1.2s ease-in-out infinite; }
+.sk.sm { width: 34px; height: 8px; }
+@keyframes sk-pulse { 50% { opacity: .45; } }
+.status.rt.feed-warn::before { color: var(--warn); }
