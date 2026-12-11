@@ -1227,3 +1227,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .lock-card .btn { border-radius: 12px; padding: 12px; }
 /* dialogs: the primary action stands out the same way in both themes */
 .dlg-foot .btn.primary, .lock-card .btn.primary { min-width: 96px; justify-content: center; }
+
+/* ---- Sell targets: automatic exits */
+.pill.auto-pill { background: var(--accent-soft); color: var(--accent-ink); margin-left: 0; font-weight: 600; }
+#tg-table .autov { color: var(--text-strong); font-weight: 600; }
+#tg-table .auto-why { max-width: 180px; margin-left: auto; white-space: normal; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.row-actions .auto-btn { color: var(--accent-ink); font-weight: 600; }
+.row-actions .auto-btn.on { color: var(--muted); font-weight: 500; }
+.rb .m.stop.auto { background: var(--down); width: 3px; }

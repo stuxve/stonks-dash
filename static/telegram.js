@@ -14,7 +14,7 @@ window.StonksTelegram = function (ctx) {
   const EV = [["tp", "Target hit"], ["sl", "Stop hit"], ["brk", "Upside break ↑ (suggests raising the stop)"], ["brkdn", "Downside break ↓ (a support gave way)"], ["near", "Near target / near stop"],
     ["earnings", "Earnings coming up"], ["unmonitored", "Also for buys without any exit set"],
     ["golden", "Golden cross 🌟 (50-day average rises above the 200-day)"], ["death", "Death cross 💀 (50-day average falls below the 200-day)"],
-    ["dividend", "Dividends 💰 (ex-date coming soon, and payment day)"]];
+    ["dividend", "Dividends 💰 (ex-date coming soon, and payment day)"], ["auto", "Automatic exits 🔼 (stop raised or target moved)"]];
   const JOBS = { dividends: "dividends", portfolio: "prices", levels: "levels", alerts: "alerts check", moves: "Highs & lows", boards: "heatmaps", earnings: "earnings", performance: "P&L history" };
 
   async function load() {

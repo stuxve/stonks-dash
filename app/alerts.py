@@ -31,7 +31,7 @@ log = logging.getLogger("stonks.alerts")
 DEFAULTS = {
     "enabled": True,
     "events": {"tp": True, "sl": True, "brk": True, "brkdn": True, "near": False, "earnings": True, "unmonitored": False,
-               "golden": True, "death": True, "dividend": True},
+               "golden": True, "death": True, "dividend": True, "auto": True},
     "cross_scope": "all",      # golden / death crosses for: "all" = holdings + Highs & lows watch list, "holdings"
     "interval_min": 15,
     "near_pct": None,          # None = use the Sell targets setting (default 5)
@@ -96,7 +96,7 @@ def eval_lot(p: dict, fx: dict, L: dict | None, pk: dict | None, near: float, fe
     peak = max(pk["peak"], price if price is not None else float("-inf")) if pk else None
     trail = peak * (1 - p["trail_pct"] / 100) if p.get("trail_pct") and peak else None
     chand = peak - p["atr_k"] * atr if p.get("atr_k") and peak and atr else None
-    stop, src = p.get("stop_price"), ("fixed" if p.get("stop_price") is not None else None)
+    stop, src = p.get("stop_price"), (("auto" if p.get("auto") else "fixed") if p.get("stop_price") is not None else None)
     if trail is not None and (stop is None or trail > stop):
         stop, src = trail, "trail"
     if chand is not None and (stop is None or chand > stop):
@@ -157,7 +157,7 @@ def eval_lot(p: dict, fx: dict, L: dict | None, pk: dict | None, near: float, fe
             "account": p.get("account"), "bought_at": p.get("bought_at"), "quantity": p.get("quantity"),
             "ccy": pccy, "buy": buy, "price": price, "stop": stop, "stop_src": src, "tp": tp, "peak": peak,
             "status": st, "sugg": sugg, "has": has, "pnl": p.get("pnl"), "pnl_pct": p.get("pnl_pct"),
-            "at_tp": pnl_at(tp), "at_sl": pnl_at(stop), "atr": atr}
+            "at_tp": pnl_at(tp), "at_sl": pnl_at(stop), "atr": atr, "auto": bool(p.get("auto"))}
 
 
 def evaluate(rows: list[dict], fx: dict, levels: dict, near: float, fee_rules: dict) -> list[dict]:
@@ -167,7 +167,7 @@ def evaluate(rows: list[dict], fx: dict, levels: dict, near: float, fee_rules: d
 
 
 # ---------------------------------------------------------------------------------------------- messages
-EMO = {"tp": "✅", "sl": "🛑", "brk": "🚀", "brkdn": "📉", "near-tp": "🎯", "near-sl": "⚠️", "earnings": "📅",
+EMO = {"auto": "🔼", "tp": "✅", "sl": "🛑", "brk": "🚀", "brkdn": "📉", "near-tp": "🎯", "near-sl": "⚠️", "earnings": "📅",
        "golden": "🌟", "death": "💀", "dividend": "💰"}
 TITLE = {"tp": "Target hit", "sl": "Stop hit", "brk": "Broke out", "brkdn": "Broke down", "near-tp": "Near target",
          "near-sl": "Near stop"}
@@ -188,6 +188,24 @@ def direction_of(r: dict) -> str | None:
     return None
 
 
+def auto_message(e: dict) -> str:
+    """An automatic stop was raised or an automatic target moved (app/autoexit.py)."""
+    c = e.get("ccy")
+    up = e.get("stop0") is not None and e.get("stop") is not None and e["stop"] > e["stop0"]
+    head = "Stop raised" if up else "Target moved" if e.get("target0") != e.get("target") else "Exits updated"
+    lines = [f"{EMO['auto']} <b>{head} — {html.escape(e.get('symbol') or '')}</b> <i>(automatic)</i>"]
+    if e.get("stop") is not None and e.get("stop0") != e.get("stop"):
+        lines.append(f"Stop {fmt_money(e.get('stop0'), c) if e.get('stop0') is not None else 'none'} → <b>{fmt_money(e['stop'], c)}</b>"
+                     + (f" · {html.escape(e['stop_why'])}" if e.get("stop_why") else ""))
+    if e.get("target0") != e.get("target"):
+        lines.append(f"Target {fmt_money(e.get('target0'), c) if e.get('target0') is not None else 'none'} → "
+                     + (f"<b>{fmt_money(e['target'], c)}</b>" if e.get("target") is not None else "<b>none</b>")
+                     + (f" · {html.escape(e['target_why'])}" if e.get("target_why") else ""))
+    if e.get("price") is not None:
+        lines.append(f"Price {fmt_money(e['price'], c)}")
+    return "\n".join(lines)
+
+
 def lot_message(r: dict, base: str, app_url: str | None, now: datetime | None = None) -> str:
     e = html.escape
     c = r["ccy"]
@@ -197,7 +215,7 @@ def lot_message(r: dict, base: str, app_url: str | None, now: datetime | None = 
     d = direction_of(r)
     lines = [f"{emo} <b>{title_of(r)} {d} — {e(r['symbol'] or r['name'])}</b>" if d else f"{emo} <b>{title_of(r)} — {e(r['symbol'] or r['name'])}</b>",
              f"Price <b>{fmt_money(r['price'], c)}</b> ({fmt_pct(r['pnl_pct'])} vs your buy {fmt_money(r['buy'], c)}) · {now:%H:%M}"]
-    src = {"fixed": "stop", "trail": "trailing stop", "atr": "×ATR stop"}.get(r.get("stop_src") or "", "stop")
+    src = {"fixed": "stop", "trail": "trailing stop", "atr": "×ATR stop", "auto": "automatic stop"}.get(r.get("stop_src") or "", "stop")
     if r["status"] in ("tp", "near-tp") and r["tp"] is not None:
         lines.append(f"Target {fmt_money(r['tp'], c)}" + (f" · P/L there {fmt_signed(r['at_tp'], base)}" if r.get("at_tp") is not None else ""))
     if r["status"] in ("sl", "near-sl") and r["stop"] is not None:
@@ -469,6 +487,11 @@ class Monitor:
                     seen[k2] = now
                     out.append({"kind": "earnings", "text": earnings_message(x, (snap.get("stop_dist") or {}).get(x["symbol"])), "key": None})
                 st["earn"] = {k: v for k, v in seen.items() if now - v < 60 * 86400}
+            seen_auto = max(st.get("auto_seen") or 0, now - 6 * 3600)      # never replay an old backlog
+            for e in snap.get("auto_events") or []:
+                if e["t"] > seen_auto and ev.get("auto", True):
+                    out.append({"kind": "auto", "text": auto_message(e), "key": None})
+            st["auto_seen"] = now
             known = st.get("cross") or {}
             for x in snap.get("crosses") or []:
                 i = x["info"]

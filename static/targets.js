@@ -29,6 +29,9 @@ window.StonksTargets = function (ctx) {
     none: { o: 6, label: "No exit set", cls: "st-none", tip: "Set a target, a stop or a trailing stop to monitor this buy." },
   };
   const ALERT = new Set(["tp", "sl", "brk", "brkdn"]);
+  // automatic exits (app/autoexit.py): the Pi computes them; a buy's own switch wins over "all"
+  const AC = () => state.settings.auto_exits || {};
+  const isAuto = (p) => { const own = (AC().lots || {})[p.id]; return own == null ? !!AC().all : !!own; };
 
   // ------------------------------------------------------------------ helpers
   const pctTxt = (v, d = 1) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
@@ -62,13 +65,14 @@ window.StonksTargets = function (ctx) {
     const atr = L?.vol?.atr ?? null, volY = L?.vol?.vol_y ?? null;
     const pk = LV.lots[p.id];
     const peak = pk ? Math.max(pk.peak, price ?? -Infinity) : null;
-    const trail = p.trail_pct && peak ? peak * (1 - p.trail_pct / 100) : null;
-    const chand = p.atr_k && peak && atr ? peak - p.atr_k * atr : null;
-    let stop = p.stop_price ?? null, stopSrc = stop != null ? "fixed" : null;
+    const auto = isAuto(p), A = auto ? (LV.auto || {})[p.id] || null : null;
+    const trail = !auto && p.trail_pct && peak ? peak * (1 - p.trail_pct / 100) : null;
+    const chand = !auto && p.atr_k && peak && atr ? peak - p.atr_k * atr : null;
+    let stop = auto ? A?.stop ?? null : p.stop_price ?? null, stopSrc = stop != null ? (auto ? "auto" : "fixed") : null;
     if (trail != null && (stop == null || trail > stop)) { stop = trail; stopSrc = "trail"; }
     if (chand != null && (stop == null || chand > stop)) { stop = chand; stopSrc = "atr"; }
-    const tp = p.target_price ?? null;
-    const has = tp != null || p.stop_price != null || p.trail_pct != null || p.atr_k != null;
+    const tp = auto ? A?.target ?? null : p.target_price ?? null;
+    const has = auto ? stop != null || tp != null : tp != null || p.stop_price != null || p.trail_pct != null || p.atr_k != null;
     let st = "watch";
     if (!has) st = "none";
     else if (price == null) st = "nodata";
@@ -79,7 +83,7 @@ window.StonksTargets = function (ctx) {
 
     // breakout → suggest raising the stop under the broken level and moving the target to the next zone
     let sugg = null;
-    if (price != null && atr && L && st !== "sl" && st !== "nodata") {
+    if (!auto && price != null && atr && L && st !== "sl" && st !== "nodata") {
       const nextZone = (L.resistance || []).find((z) => z.level > price);
       const closes = (L.last_closes || []).slice(-2);
       if (tp != null && price >= tp && closes.length === 2 && closes.every((c) => c >= tp + atr)) {
@@ -114,7 +118,7 @@ window.StonksTargets = function (ctx) {
     };
     const atTp = pnlAt(tp), atSl = pnlAt(stop), yrs = horizon() / 12;
     return {
-      p, L, pccy, buy, price, atr, volY, peak, peakDate: pk?.peak_date, trail, chand, stop, stopSrc, tp, st, has, sugg,
+      p, L, pccy, buy, price, atr, volY, peak, peakDate: pk?.peak_date, trail, chand, stop, stopSrc, tp, st, has, sugg, auto, A,
       toTp: tp != null && price ? (tp / price - 1) * 100 : null,
       toSl: stop != null && price ? (stop / price - 1) * 100 : null,
       pTp: tp != null && price && tp > price ? pHit(price, tp, volY, yrs) : null,
@@ -223,6 +227,19 @@ window.StonksTargets = function (ctx) {
       : "Trailing stop: % below the highest close since the buy. Click for a volatility-based (×ATR) stop."}">${m === "atr" ? "×ATR" : "%"}</button></div><div class="sub">${sub}</div>`;
   }
 
+  // automatic exits: the values the Pi set, why, and when they last moved — not editable here
+  function autoCells(r) {
+    const A = r.A, c = r.pccy;
+    const ago = A?.at ? (Date.now() / 1000 - A.at) : null;
+    const when = ago == null ? "" : `set ${ago < 3600 ? "this hour" : ago < 86400 ? `${Math.round(ago / 3600)} h ago` : `${Math.round(ago / 86400)} d ago`}`;
+    const val = (v, why, vsTxt) => (v == null ? `<span class="muted-t">—</span><div class="sub">${esc(why || "")}</div>`
+      : `<b class="autov">${fmtPrice(v, c)}</b><div class="sub">${vsTxt}</div><div class="sub auto-why" title="${esc(why || "")}">${esc(why || "")}</div>`);
+    if (!A) return `<td class="num" colspan="3"><span class="pill auto-pill">auto</span> <span class="muted-t">${r.L ? "calculating…" : "needs price history"}</span></td>`;
+    return `<td class="num">${val(A.stop, A.stop_why, A.stop != null ? `${pctTxt(vsBuy(A.stop, r.buy))} vs buy` : "")}</td>
+      <td class="num"><span class="pill auto-pill" title="Automatic exits: the stop only moves up">auto</span><div class="sub">only moves up</div>${when ? `<div class="sub">${when}</div>` : ""}</td>
+      <td class="num">${val(A.target, A.target_why, A.target != null ? `${pctTxt(vsBuy(A.target, r.buy))} vs buy` : "")}</td>`;
+  }
+
   function analystCell(r) {
     const a = r.L?.analyst;
     if (!a) {
@@ -289,6 +306,7 @@ window.StonksTargets = function (ctx) {
     $$("#tg-mode button").forEach((x) => x.classList.toggle("active", x.dataset.v === mode()));
     $$("#tg-filter button").forEach((x) => x.classList.toggle("active", x.dataset.v === filter()));
     $$("#tg-horizon button").forEach((x) => x.classList.toggle("active", +x.dataset.v === horizon()));
+    $$("#tg-auto button").forEach((x) => x.classList.toggle("active", (x.dataset.v === "1") === !!AC().all));
     $("#tg-near").value = near();
     kpis(all);
 
@@ -330,9 +348,9 @@ window.StonksTargets = function (ctx) {
         <td class="num">${fmtPrice(r.buy, r.pccy)}<div class="sub">${fmtMoney(p.cost, b)}</div></td>
         <td class="num">${r.price != null ? fmtPrice(r.price, r.pccy) : '<span class="down">n/a</span>'}<div class="sub ${cls(p.pnl_pct)}">${pctTxt(p.pnl_pct)}</div>
           ${vol ? `<div class="sub" title="Typical daily move (22-day average of close-to-close changes) and annual volatility">±${vol.atr_pct.toFixed(1)}%/d · σ ${(vol.vol_y * 100).toFixed(0)}%</div>` : ""}</td>
-        <td class="num">${input(r, "stop_price")}<div class="sub">${other("stop_price")}</div>${stopChips(r)}</td>
+        ${r.auto ? autoCells(r) : `<td class="num">${input(r, "stop_price")}<div class="sub">${other("stop_price")}</div>${stopChips(r)}</td>
         <td class="num">${trailCell(r)}</td>
-        <td class="num">${input(r, "target_price")}<div class="sub">${other("target_price")}</div>${targetChips(r)}</td>
+        <td class="num">${input(r, "target_price")}<div class="sub">${other("target_price")}</div>${targetChips(r)}</td>`}
         <td class="num">${analystCell(r)}</td>
         <td class="rbcol">${rangeBar(r)}${r.peak != null ? `<div class="sub rb-sub">peak ${fmtPrice(r.peak, r.pccy)} · ${pctTxt(r.fromPeak)}</div>` : ""}</td>
         <td class="num">${r.st === "tp" || (r.st === "brk" && r.tp != null && r.price >= r.tp) ? '<span class="up">reached</span>' : pctTxt(r.toTp)}${r.pTp != null ? `<div class="sub" title="Chance of touching the target within ${hz()}, from this asset's volatility, assuming no trend">≈${chance(r.pTp)}</div>` : ""}
@@ -341,9 +359,10 @@ window.StonksTargets = function (ctx) {
         <td><span class="st ${s.cls}" title="${esc(r.sugg ? `${s.tip} It ${r.sugg.why}.` : s.tip)}">${s.label}</span></td>
         <td><div class="row-actions">
           ${r.sugg && r.sugg.stop != null ? `<button class="raise" title="${esc(raiseText(r))}">${r.sugg.dir === "down" ? "Tighten stop" : "Raise stop"}</button>` : ""}
+          <button class="auto-btn ${r.auto ? "on" : ""}" title="${r.auto ? "Automatic exits: click to go back to the values you typed" : "Let the Pi set and move the stop and target from support and resistance (the stop only goes up)"}">${r.auto ? "Manual" : "Auto"}</button>
           <button class="sell" title="Record the sale of this buy">Sell</button>
-          <button class="copy" title="Use these exits for every buy of ${esc(p.symbol || "")}">All buys</button>
-          <button class="clear" title="Remove the exits of this buy">Clear</button></div></td></tr>`;
+          ${r.auto ? "" : `<button class="copy" title="Use these exits for every buy of ${esc(p.symbol || "")}">All buys</button>
+          <button class="clear" title="Remove the exits of this buy">Clear</button>`}</div></td></tr>`;
     }).join("") : `<tr><td colspan="13" class="hint">${all.length ? "Nothing matches this filter." : "No open buys yet."}</td></tr>`;
     if (focus) {
       const el = t.querySelector(`input[data-id="${focus.id}"][data-f="${focus.f}"]`);
@@ -429,6 +448,7 @@ window.StonksTargets = function (ctx) {
     const p = r.p;
     const chip = e.target.closest("[data-set]");
     if (chip) return patch(p.id, { [chip.dataset.set]: +chip.dataset.v });
+    if (e.target.closest(".auto-btn")) return setAuto({ ids: [p.id], on: !r.auto });
     if (e.target.closest(".tmode")) {
       const m = trailMode(p), atrPct = r.L?.vol?.atr_pct;
       if (m === "pct") {
@@ -472,7 +492,7 @@ window.StonksTargets = function (ctx) {
     if (!r) return;
     const b = base(), c = r.pccy;
     const line = (k, v, extra = "") => `<dt>${k}</dt><dd>${v}${extra}</dd>`;
-    const srcName = { fixed: "Stop", trail: `Stop (trailing ${r.p.trail_pct}%)`, atr: `Stop (${r.p.atr_k}× ATR)` };
+    const srcName = { fixed: "Stop", trail: `Stop (trailing ${r.p.trail_pct}%)`, atr: `Stop (${r.p.atr_k}× ATR)`, auto: "Stop (automatic)" };
     showTip(`<div class="tt-head"><b>${esc(r.p.symbol || r.p.name)}</b>${r.p.bought_at ? ` · bought ${fmtDate(r.p.bought_at)}` : ""}</div><dl>
       ${line("Target", r.tp != null ? fmtPrice(r.tp, c) : "—", r.tp != null ? ` <span class="muted-t">${pctTxt(vsBuy(r.tp, r.buy))} vs buy</span>` : "")}
       ${line("Now", r.price != null ? fmtPrice(r.price, c) : "—", r.price != null ? ` <span class="${cls(r.p.pnl_pct)}">${pctTxt(r.p.pnl_pct)}</span>` : "")}
@@ -495,6 +515,24 @@ window.StonksTargets = function (ctx) {
       save({ [key]: num ? +b.dataset.v : b.dataset.v }); render();
     });
   }
+  async function setAuto(body) {
+    showErr("");
+    try {
+      const res = await api("/api/targets/auto", { method: "POST", body });
+      state.settings.auto_exits = res.auto_exits;
+      LV.auto = res.auto || {};
+    } catch (e) { return showErr(e.message); }
+    render(); badge();
+  }
+  $("#tg-auto").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const on = b.dataset.v === "1";
+    const own = Object.keys(AC().lots || {}).length;
+    if (on === !!AC().all && !own) return;
+    if (!confirm(on ? "Automatic stop and target for every buy?\n\nThe Pi sets them from support and resistance and moves them by itself (the stop only goes up); Telegram tells you when they move. The values you typed are kept for when you switch back."
+      : "Back to the stop and target you typed, for every buy?")) return;
+    setAuto({ all: on });
+  });
   $("#tg-near").addEventListener("change", (e) => {
     const v = +e.target.value;
     if (v > 0 && v <= 50) { save({ near: v }); render(); badge(); }

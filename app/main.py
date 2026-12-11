@@ -26,6 +26,7 @@ from . import trlive
 from . import auth as authmod
 from . import bonds as bondsmod
 from . import projection as projmod
+from . import autoexit
 from .market import ISIN_RE, ISIN_SYMBOL, PERIODS, MockProvider, QuoteEngine, YahooProvider, normalize_currency
 from .sessions import CATALOG, DEFAULT_EXCHANGES, SessionService
 
@@ -93,6 +94,12 @@ class MixIn(BaseModel):
     weights: dict[str, float]
     base: str | None = None
     years: int = Field(default=3, ge=1, le=10)
+
+
+class AutoExitIn(BaseModel):
+    all: bool | None = None                  # every buy (a buy's own switch still wins)
+    ids: list[int] | None = None             # these buys…
+    on: bool | None = None                   # …on, off, or None = follow "all" again
 
 
 class AlertCfgIn(BaseModel):
@@ -1026,9 +1033,47 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     def _levels_snap(max_age: float = 300):
         return snap.get_or("levels", max_age, _levels)
 
+    autox = autoexit.AutoExits(db)
+
+    def _auto_levels(lv: dict | None = None, port: dict | None = None) -> dict:
+        """Automatic stop / target of the buys that use them (app/autoexit.py), updated against today's prices."""
+        cfg = db.get_settings().get("auto_exits") or {}
+        if not cfg.get("all") and not any((cfg.get("lots") or {}).values()):
+            return {}
+        if port is None:
+            b = base_or_default(None)
+            port = snap.get_or(f"port:{b}", QUOTE_TTL, lambda: _portfolio(b))
+        lv = lv if lv is not None else _levels_snap(900)
+        return autox.update(port["positions"], port["fx"], lv, cfg)
+
     @app.get("/api/targets/levels")
     def target_levels():
-        return _levels_snap()
+        d = _levels_snap()
+        try:
+            auto = _auto_levels(d)
+        except Exception as e:  # noqa: BLE001 — the manual exits still work
+            log.warning("automatic exits failed: %s", e)
+            auto = {}
+        return {**d, "auto": auto}
+
+    @app.post("/api/targets/auto")
+    def target_auto(body: AutoExitIn):
+        """Switch automatic exits on or off, for every buy or for some. Switching resets their levels."""
+        cfg = dict(db.get_settings().get("auto_exits") or {})
+        own = dict(cfg.get("lots") or {})
+        if body.all is not None:
+            cfg["all"] = body.all
+            if body.ids is None:
+                own = {}                     # "all" means all: drop the per-buy exceptions
+        for i in body.ids or []:
+            if body.on is None:
+                own.pop(str(i), None)
+            else:
+                own[str(i)] = body.on
+        cfg["lots"] = own
+        db.update_settings({"auto_exits": cfg})
+        autox.reset(body.ids if body.ids is not None else [k for k in autox.state().get("lots", {})])
+        return {"auto_exits": cfg, "auto": _auto_levels()}
 
     @app.get("/api/targets/peaks")
     def target_peaks():
@@ -1738,7 +1783,12 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             lv = {}
         st = db.get_settings()
         near = (st.get("alerts") or {}).get("near_pct") or (st.get("sell_targets") or {}).get("near") or 5
-        ev = alerts.evaluate(rows, fx, lv, float(near), st.get("account_fees") or {})
+        try:
+            auto = _auto_levels(lv, port)
+        except Exception as e:  # noqa: BLE001
+            log.warning("automatic exits for alerts failed: %s", e)
+            auto = {}
+        ev = alerts.evaluate(autoexit.apply(rows, auto), fx, lv, float(near), st.get("account_fees") or {})
         try:
             earn = earnings_view().get("items", [])
         except Exception as e:  # noqa: BLE001
@@ -1760,7 +1810,8 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         except Exception as e:  # noqa: BLE001
             log.info("dividends for alerts failed: %s", e)
             dvs = []
-        return {"base": base, "lots": ev, "earnings": earn, "stop_dist": dist, "crosses": cx, "port": port, "dividends": dvs}
+        return {"base": base, "lots": ev, "earnings": earn, "stop_dist": dist, "crosses": cx, "port": port, "dividends": dvs,
+                "auto_events": autox.state().get("events") or []}
 
     def _alert_summary() -> str:
         sn = _alert_snapshot()
