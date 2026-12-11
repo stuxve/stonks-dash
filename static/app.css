@@ -1205,3 +1205,25 @@ body.locked > *:not(#lockscreen) { display: none !important; }
   #p-sub-holdings:not([hidden]) { display: flex; flex-direction: column; }
   #p-sub-holdings > #p-mlist { order: -1; margin: 0 0 16px; }
 }
+
+/* ---- phase 4 polish */
+input[type=password], input[type=tel], input[type=email], input[type=date], input:not([type]), textarea {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; min-width: 0;
+}
+input, select, textarea { outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tabs button, .badge { white-space: nowrap; }
+@media (max-width: 1320px) and (min-width: 721px) {
+  .tabs { gap: 16px; margin-left: 12px; }
+  .tabs .long { display: none; }
+  .tabs button > span { text-transform: capitalize; }
+}
+@media (max-width: 1120px) and (min-width: 721px) { .status, .wk-badge { display: none; } }
+/* lock screen: a calm card on the page background */
+.lock-card { border-radius: 18px; padding: 28px; box-shadow: var(--shadow-lg); gap: 14px; }
+.lock-card .brand { font-size: 22px; }
+.lock-card h2 { font-size: 20px; letter-spacing: -.01em; }
+.lock-card input { border-radius: 12px; }
+.lock-card .btn { border-radius: 12px; padding: 12px; }
+/* dialogs: the primary action stands out the same way in both themes */
+.dlg-foot .btn.primary, .lock-card .btn.primary { min-width: 96px; justify-content: center; }

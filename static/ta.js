@@ -641,7 +641,7 @@ window.StonksTA = function (ctx) {
           const hh = Math.max(1, Math.abs(y2 - y1) - 1), top = Math.min(y1, y2) + 0.5, wu = (x.up / mx) * W, wd = (x.dn / mx) * W;
           g.fillStyle = "rgba(38,166,154,.30)"; g.fillRect(0, top, wu, hh);
           g.fillStyle = "rgba(239,83,80,.30)"; g.fillRect(wu, top, wd, hh);
-          if (k === vp.poc) { g.strokeStyle = "rgba(255,213,79,.9)"; g.lineWidth = 1; g.strokeRect(0.5, top, wu + wd, hh); text("POC", wu + wd + 4, top + hh / 2 + 4, "rgba(255,213,79,.9)"); }
+          if (k === vp.poc) { g.strokeStyle = `rgba(${css("--gold-rgb")},.9)`; g.lineWidth = 1; g.strokeRect(0.5, top, wu + wd, hh); text("POC", wu + wd + 4, top + hh / 2 + 4, `rgba(${css("--gold-rgb")},.9)`); }
         });
       }
     }
@@ -695,32 +695,32 @@ window.StonksTA = function (ctx) {
       const A = S2(d.a), B = S2(d.b);
       if (d.type === "pitchfork" && d.c) {
         const Cc = S2(d.c), M = { x: (B.x + Cc.x) / 2, y: (B.y + Cc.y) / 2 }, dir = { x: M.x - A.x, y: M.y - A.y };
-        ray(A, M, col("rgba(255,213,79,ALPHA)"), 1.5);
-        ray(B, { x: B.x + dir.x, y: B.y + dir.y }, col("rgba(144,202,249,ALPHA)"), 1.2);
-        ray(Cc, { x: Cc.x + dir.x, y: Cc.y + dir.y }, col("rgba(144,202,249,ALPHA)"), 1.2);
-        line(B.x, B.y, Cc.x, Cc.y, col("rgba(144,202,249,ALPHA)"), 1, [3, 3]);
+        ray(A, M, col(`rgba(${css("--gold-rgb")},ALPHA)`), 1.5);
+        ray(B, { x: B.x + dir.x, y: B.y + dir.y }, col(`rgba(${css("--info-rgb")},ALPHA)`), 1.2);
+        ray(Cc, { x: Cc.x + dir.x, y: Cc.y + dir.y }, col(`rgba(${css("--info-rgb")},ALPHA)`), 1.2);
+        line(B.x, B.y, Cc.x, Cc.y, col(`rgba(${css("--info-rgb")},ALPHA)`), 1, [3, 3]);
       } else if (d.type === "fibfan") {
         line(A.x, A.y, B.x, B.y, col(StonksTheme.ink("ALPHA")), 1, [3, 3]);
         for (const f of FIB_FAN) {
           const q = { x: B.x, y: Y(d.b.p - (d.b.p - d.a.p) * f) };
-          ray(A, q, col("rgba(255,183,77,ALPHA)"), 1.2);
-          if (q.y != null) text(`${(f * 100).toFixed(1)}%`, B.x + 4, q.y - 3, col("rgba(255,183,77,ALPHA)"));
+          ray(A, q, col(`rgba(${css("--warn-rgb")},ALPHA)`), 1.2);
+          if (q.y != null) text(`${(f * 100).toFixed(1)}%`, B.x + 4, q.y - 3, col(`rgba(${css("--warn-rgb")},ALPHA)`));
         }
       } else if (d.type === "fibarc") {
         const R = Math.hypot(B.x - A.x, B.y - A.y), downward = A.y > B.y;   // arcs open towards the first point
         line(A.x, A.y, B.x, B.y, col(StonksTheme.ink("ALPHA")), 1, [3, 3]);
         for (const f of FIB_ARC) {
-          g.strokeStyle = col("rgba(255,183,77,ALPHA)"); g.lineWidth = 1.2; g.beginPath();
+          g.strokeStyle = col(`rgba(${css("--warn-rgb")},ALPHA)`); g.lineWidth = 1.2; g.beginPath();
           g.arc(B.x, B.y, R * f, downward ? 0 : Math.PI, downward ? Math.PI : 2 * Math.PI); g.stroke();
-          text(`${(f * 100).toFixed(1)}%`, B.x, B.y + (downward ? R * f + 12 : -R * f - 4), col("rgba(255,183,77,ALPHA)"), "center");
+          text(`${(f * 100).toFixed(1)}%`, B.x, B.y + (downward ? R * f + 12 : -R * f - 4), col(`rgba(${css("--warn-rgb")},ALPHA)`), "center");
         }
       } else if (d.type === "fibtime") {
         const i0 = Math.max(0, idxOnOrBefore(d.a.t));
         for (const f of FIB_TIME) {
           const x = X(i0 + f);
           if (x == null || x > w + 2) continue;
-          line(x, 0, x, h, col("rgba(255,183,77,ALPHA)"), 1, f ? [4, 4] : []);
-          text(String(f), x + 3, 12, col("rgba(255,183,77,ALPHA)"));
+          line(x, 0, x, h, col(`rgba(${css("--warn-rgb")},ALPHA)`), 1, f ? [4, 4] : []);
+          text(String(f), x + 3, 12, col(`rgba(${css("--warn-rgb")},ALPHA)`));
         }
       } else if (d.type === "raff" && B) {
         const ia = Math.max(0, idxOnOrBefore(d.a.t)), ib = Math.max(0, idxOnOrBefore(d.b.t));

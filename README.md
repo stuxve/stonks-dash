@@ -48,10 +48,12 @@ The container runs as a non-root user with a read-only root filesystem, `cap_dro
 
 ## Using it
 
+**Theme:** the half-moon button in the top bar switches between automatic (follows your phone or computer setting), light and dark. Each browser remembers its own choice. The font (Inter Tight) is served by the Pi itself, so nothing is loaded from Google.
+
 **On a phone** (screens up to 720 px wide) the app works like a broker app:
 
 - **Navigation:** the four sections sit in a bottom tab bar. Rows of controls, the summary boxes and the portfolio sub-tabs scroll sideways instead of stacking up, and dialogs slide up from the bottom.
-- **Holdings** is a list: name, units, value, total return and today's move.
+- **Holdings** is a list, shown above the heatmap: name, the share price and how much it's up or down today (▲/▼ %), the ticker and units, your value, your total return (€ and %) and today's € move.
 - **Tap a holding or any heatmap tile** to open its sheet (on a computer, click the ticker in the table or a tile):
   - big price and the change over **1D · 1W · 1M · 1Y · Max**;
   - a line chart you **drag a finger across**: the price, the change and the date follow your finger, and the rest of the line greys out;
