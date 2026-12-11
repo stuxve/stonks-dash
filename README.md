@@ -389,6 +389,27 @@ The Pi refreshes the data and runs the alerts on its own, whether or not a page 
   - It is read-only: holdings, instrument details and prices, no order calls.
   - TR may change the API (rebuild with a newer pytr) or object to automated access under its terms. Use it at your own risk.
 
+**Projection** (Portfolio → *Projection*). A Monte Carlo simulation of your portfolio 10–15 years out (any horizon from 1 to 40 years): 10 000 possible futures. It doesn't predict a value; it shows how wide the range of outcomes is under the assumptions you set.
+
+- **Inputs:**
+  - Horizon.
+  - What you put in every month, and how much it rises each year. The default is what you invested a month over the last year.
+  - An optional target.
+  - Amounts in today's money (deflated by the inflation you set) or nominal.
+  - Under *Mix and expected returns*: the mix by asset class (stocks & equity ETFs, bonds, commodities & gold, crypto), which starts from today's, and an expected yearly return per class.
+- **How a scenario is built:**
+  - **The shape comes from history.** Monthly returns per class, from your holdings with gaps filled by long indices (S&P 500, US bonds, commodities, Bitcoin), converted to your base currency. Whole 12-month blocks are drawn at random, the same months for every class, so crashes, streaks and the way classes move together stay in.
+  - **The trend comes from your expected returns.** Each class's own historical average is removed and replaced by the return you entered (prudent defaults: stocks 6 %, bonds 3 %, commodities 3 %, crypto 5 %, nominal, before taxes and fees). A strong recent run isn't projected forward.
+  - **Classes with short histories.** Before a class's own history starts (crypto from 2014), its months move like the class with the longest history, at its own volatility, so earlier crises stay in.
+  - **Rebalancing and contributions.** The mix is rebalanced monthly; contributions are added at each month's end.
+- **Results:**
+  - The median and the range 8 in 10 scenarios end in.
+  - What you put in, and the chance of ending below it.
+  - The chance of reaching the target, at the end and by year.
+  - The worst fall from a peak along the way, typical and in the worst 5 % of scenarios.
+  - A chart of the scenario bands, with what you put in and the target.
+- **Repeatable.** The same inputs always give the same numbers, and your inputs are remembered.
+
 **Bonds** (the tab next to Market hours). Government and corporate bonds Trade Republic sells, from any country. It needs Trade Republic connected.
 
 - **Finding bonds.** Search by issuer, country or ISIN (*Spain*, *Bund*, *Telefónica*…); an empty search lists TR's own order, 50 at a time (*Load more*). Filter by type (government / corporate), currency and years to maturity; sort by yield, maturity, coupon or name.
@@ -442,6 +463,8 @@ The header shows **● Pi 30s ago**: when the background refresh last updated yo
 | GET | `/api/tr` | Trade Republic feed state (`no_session`, `pending`, `connecting`, `live`, `stopped`), holdings with names, venues and tickers |
 | POST | `/api/tr/login` `{phone, tr_pin}` · `/api/tr/login/code` `{code}` · `/api/tr/reconnect` · `/api/tr/disconnect` | Log in (confirm in the TR app, or send the authenticator code), restart the feed, delete the session |
 | GET | `/api/tr/lookup?symbol=NVDA` | Look a ticker up on TR now: the instrument (ISIN, name, venue) and how it matched |
+| GET | `/api/projection/defaults` | Today's value and mix by asset class, default expected returns, each class's past volatility and history start |
+| POST | `/api/projection` `{years, monthly, growth, target, inflation, real, mix?, mu?}` | Monte Carlo projection: percentile bands by month, final percentiles, chance of reaching the target, worst falls |
 | GET | `/api/bonds?q=spain&page=1` | Bonds TR sells matching the search: issuer, type, coupon, maturity, TR's live price and yield to maturity at the ask |
 | GET | `/api/bonds/raw?isin=ES0000012L52` | What TR returned for one bond (details, `bondInfo`, quote) and how it was read |
 | GET | `/api/tr/venues?symbol=ICOM.L` | TR's raw quote for a ticker on every venue it trades on, and which one the dashboard uses |

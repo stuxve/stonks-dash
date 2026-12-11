@@ -10,7 +10,8 @@ window.StonksTA = function (ctx) {
     up: "#26a69a", down: "#ef5350", ma: ["#f5c542", "#3987e5", "#e05aa8", "#b388ff"], bb: "#7e8a9e", kc: "#4dd0e1",
     dc: "#90a4ae", ichi: { t: "#2196f3", k: "#ff7043", a: "#66bb6a", b: "#ef5350", c: "#ab47bc" }, sar: "#ffd54f",
     st: ["#26a69a", "#ef5350"], vwap: "#ffa726", res: "#ef5350", sup: "#26a69a", piv: "#9fa8da", fib: "#ffb74d",
-    hl52: "#bdbdbd", mine: "#2962ff", stop: "#ef5350", target: "#26a69a", draw: "#e0e0e0",
+    mine: "#2962ff", stop: "#ef5350", target: "#26a69a",
+    get hl52() { return css("--faint") || "#bdbdbd"; }, get draw() { return css("--text-strong") || "#e0e0e0"; },
   };
 
   // ------------------------------------------------------------------ indicator registry
@@ -175,7 +176,7 @@ window.StonksTA = function (ctx) {
     $("#ta-tools").classList.toggle("disabled", alt); $("#ta-indbox").classList.toggle("dim", alt);
     computePatterns();
     if (alt) { altParams(); altRender(); signals(); return; }
-    const bg = css("--bg") || "#0e1014", text = css("--muted") || "#8b92a1", border = css("--border") || "#272c37";
+    const bg = css("--panel") || "#0e1014", text = css("--muted") || "#8b92a1", border = css("--border") || "#272c37";
     const panesOn = IND.filter((x) => x.g === "Panes" && !x.overlayPane && cfg(x.key).on && !(x.vol && !D.hasVol));
     const phone = window.innerWidth < 720;
     el.style.height = `${(phone ? Math.max(300, Math.min(440, Math.round(window.innerHeight * 0.48))) : 440) + panesOn.length * (phone ? 90 : 120)}px`;
@@ -183,7 +184,7 @@ window.StonksTA = function (ctx) {
       autoSize: true,
       layout: { background: { type: "solid", color: bg }, textColor: text, fontSize: 11, fontFamily: css("--font"),
         panes: { separatorColor: border, separatorHoverColor: "rgba(41,98,255,.4)", enableResize: true } },
-      grid: { vertLines: { color: "rgba(255,255,255,.04)" }, horzLines: { color: "rgba(255,255,255,.04)" } },
+      grid: { vertLines: { color: StonksTheme.ink(.05) }, horzLines: { color: StonksTheme.ink(.05) } },
       rightPriceScale: { borderColor: border }, timeScale: { borderColor: border, rightOffset: 6, minBarSpacing: 0.5, timeVisible: isIntra(), secondsVisible: false },
       crosshair: { mode: L.CrosshairMode.Normal },
       localization: { locale: LOCALE },
@@ -312,7 +313,7 @@ window.StonksTA = function (ctx) {
       volS = vs;
       vs.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
       vs.setData(D.t.map((t, i) => ({ time: lt(t), value: D.v[i], color: D.c[i] >= D.o[i] ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)" })));
-      const avg = chart.addSeries(L.LineSeries, lineOpts("rgba(255,255,255,.45)", { priceScaleId: "vol" }));
+      const avg = chart.addSeries(L.LineSeries, lineOpts(StonksTheme.ink(.45), { priceScaleId: "vol" }));
       avg.setData(pts(T.sma(D.v, cfg("vol").n)));
       leg.main.push({ label: "Vol", color: text, vals: D.v, fmt: fv });
     }
@@ -320,7 +321,7 @@ window.StonksTA = function (ctx) {
     // panes
     let pane = 0;
     const newPane = (title) => { pane += 1; leg.panes.push({ title, items: [] }); return pane; };
-    const hline = (s, price, color = "rgba(255,255,255,.25)") => s.createPriceLine({ price, color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    const hline = (s, price, color = StonksTheme.ink(.25)) => s.createPriceLine({ price, color, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: false, title: "" });
     for (const d of panesOn) {
       const x = cfg(d.key);
       if (d.key === "rsi") {
@@ -339,7 +340,7 @@ window.StonksTA = function (ctx) {
         hline(s, 80, "rgba(239,83,80,.6)"); hline(s, 20, "rgba(38,166,154,.6)");
       } else if (d.key === "adx") {
         const p = newPane(`ADX ${x.n}`), r = T.adx(D.h, D.l, D.c, x.n);
-        const s = add(r.adx, "#e0e0e0", "ADX", { lineWidth: 1.5 }, p, (v) => fn(v, 1));
+        const s = add(r.adx, css("--text-strong") || "#e0e0e0", "ADX", { lineWidth: 1.5 }, p, (v) => fn(v, 1));
         add(r.pdi, C.up, "+DI", {}, p, (v) => fn(v, 1)); add(r.mdi, C.down, "−DI", {}, p, (v) => fn(v, 1)); hline(s, 25);
       } else if (d.key === "atr") {
         const p = newPane(`ATR ${x.n}`), a = T.atr(D.h, D.l, D.c, x.n);
@@ -685,7 +686,7 @@ window.StonksTA = function (ctx) {
       if (keys) {
         const d = { type: tool, preview: true };
         keys.forEach((k, j) => { if (pp2[j]) d[k] = pp2[j]; });
-        if (["trend", "fib", "measure"].includes(tool) || (tool === "pitchfork" && !d.c)) line(S2(d.a).x, S2(d.a).y, S2(pp2[pp2.length - 1]).x, S2(pp2[pp2.length - 1]).y, "rgba(255,255,255,.6)", 1, [4, 3]);
+        if (["trend", "fib", "measure"].includes(tool) || (tool === "pitchfork" && !d.c)) line(S2(d.a).x, S2(d.a).y, S2(pp2[pp2.length - 1]).x, S2(pp2[pp2.length - 1]).y, StonksTheme.ink(.6), 1, [4, 3]);
         else list.push(d);
       }
     }
@@ -699,7 +700,7 @@ window.StonksTA = function (ctx) {
         ray(Cc, { x: Cc.x + dir.x, y: Cc.y + dir.y }, col("rgba(144,202,249,ALPHA)"), 1.2);
         line(B.x, B.y, Cc.x, Cc.y, col("rgba(144,202,249,ALPHA)"), 1, [3, 3]);
       } else if (d.type === "fibfan") {
-        line(A.x, A.y, B.x, B.y, col("rgba(255,255,255,ALPHA)"), 1, [3, 3]);
+        line(A.x, A.y, B.x, B.y, col(StonksTheme.ink("ALPHA")), 1, [3, 3]);
         for (const f of FIB_FAN) {
           const q = { x: B.x, y: Y(d.b.p - (d.b.p - d.a.p) * f) };
           ray(A, q, col("rgba(255,183,77,ALPHA)"), 1.2);
@@ -707,7 +708,7 @@ window.StonksTA = function (ctx) {
         }
       } else if (d.type === "fibarc") {
         const R = Math.hypot(B.x - A.x, B.y - A.y), downward = A.y > B.y;   // arcs open towards the first point
-        line(A.x, A.y, B.x, B.y, col("rgba(255,255,255,ALPHA)"), 1, [3, 3]);
+        line(A.x, A.y, B.x, B.y, col(StonksTheme.ink("ALPHA")), 1, [3, 3]);
         for (const f of FIB_ARC) {
           g.strokeStyle = col("rgba(255,183,77,ALPHA)"); g.lineWidth = 1.2; g.beginPath();
           g.arc(B.x, B.y, R * f, downward ? 0 : Math.PI, downward ? Math.PI : 2 * Math.PI); g.stroke();
@@ -730,7 +731,7 @@ window.StonksTA = function (ctx) {
           ray(p1, { x: p1.x + (p1.x - p0.x), y: p1.y + (p1.y - p0.y) }, col("rgba(206,147,216,ALPHA)"), 1, [4, 4]);
         }
       } else if (d.type === "speed") {
-        line(A.x, A.y, B.x, B.y, col("rgba(255,255,255,ALPHA)"), 1, [3, 3]);
+        line(A.x, A.y, B.x, B.y, col(StonksTheme.ink("ALPHA")), 1, [3, 3]);
         for (const f of [2 / 3, 1 / 3]) {
           const q = { x: B.x, y: Y(d.a.p + (d.b.p - d.a.p) * f) };
           ray(A, q, col("rgba(129,212,250,ALPHA)"), 1.2);
@@ -790,7 +791,7 @@ window.StonksTA = function (ctx) {
     };
     const axes = (sv, Y, ticks) => {
       sv.append("g").attr("transform", `translate(${W - M.r},0)`).call(d3.axisRight(Y).ticks(8).tickFormat(fp)).call((gg) => gg.selectAll("text").attr("fill", "var(--muted)")).call((gg) => gg.selectAll("line,path").attr("stroke", "var(--border)"));
-      sv.append("g").selectAll("line").data(Y.ticks(8)).join("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y).attr("y2", Y).attr("stroke", "rgba(255,255,255,.05)");
+      sv.append("g").selectAll("line").data(Y.ticks(8)).join("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y).attr("y2", Y).attr("stroke", StonksTheme.ink(.06));
       if (ticks) sv.append("g").selectAll("text").data(ticks).join("text").attr("x", (d) => d[0]).attr("y", H - 8).attr("fill", "var(--muted)").attr("font-size", 10.5).attr("text-anchor", "middle").text((d) => d[1]);
     };
     const MAXC = W < 700 ? 120 : 260, NT = Math.max(3, Math.floor((W - 80) / 120));   // max columns shown, x-axis labels
@@ -1204,11 +1205,11 @@ window.StonksTA = function (ctx) {
     }
     sv.append("g").attr("transform", `translate(${W - M.r},0)`).call(d3.axisRight(Y).ticks(6)).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
     sv.append("g").attr("transform", `translate(0,${Hh - M.b})`).call(d3.axisBottom(X).ticks(Math.max(3, Math.floor(W / 110)))).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
-    sv.append("path").datum(pts).attr("fill", "none").attr("stroke", "#e0e0e0").attr("stroke-width", 1.4).attr("d", d3.line().defined((p) => p.pe != null).x((p) => X(p.t)).y((p) => Y(p.pe)));
+    sv.append("path").datum(pts).attr("fill", "none").attr("stroke", css("--text-strong") || "#e0e0e0").attr("stroke-width", 1.4).attr("d", d3.line().defined((p) => p.pe != null).x((p) => X(p.t)).y((p) => Y(p.pe)));
     const last = pts[pts.length - 1];
     sv.append("circle").attr("cx", X(last.t)).attr("cy", Y(last.pe)).attr("r", 3.5).attr("fill", "#ffd54f");
     // hover read-out
-    const hl = sv.append("line").attr("y1", M.t).attr("y2", Hh - M.b).attr("stroke", "rgba(255,255,255,.3)").style("display", "none");
+    const hl = sv.append("line").attr("y1", M.t).attr("y2", Hh - M.b).attr("stroke", StonksTheme.ink(.3)).style("display", "none");
     const tx = sv.append("text").attr("y", M.t + 12).attr("font-size", 11).attr("fill", "var(--text)").style("display", "none");
     sv.append("rect").attr("x", M.l).attr("y", M.t).attr("width", W - M.r - M.l).attr("height", Hh - M.t - M.b).attr("fill", "transparent")
       .on("mousemove", (e) => {
@@ -1467,7 +1468,7 @@ window.StonksTA = function (ctx) {
     const defs = sv.append("defs");
     defs.append("clipPath").attr("id", `${uid}a`).append("rect").attr("x", 0).attr("y", 0).attr("width", W).attr("height", Y(0));
     defs.append("clipPath").attr("id", `${uid}b`).append("rect").attr("x", 0).attr("y", Y(0)).attr("width", W).attr("height", Hh);
-    sv.append("g").selectAll("line").data(Y.ticks(6)).join("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y).attr("y2", Y).attr("stroke", "rgba(255,255,255,.05)");
+    sv.append("g").selectAll("line").data(Y.ticks(6)).join("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y).attr("y2", Y).attr("stroke", StonksTheme.ink(.06));
     sv.append("g").attr("transform", `translate(${W - M.r},0)`).call(d3.axisRight(Y).ticks(6).tickFormat((x) => fm(x).replace(/<[^>]+>/g, ""))).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
     sv.append("g").attr("transform", `translate(0,${Hh - M.b})`).call(d3.axisBottom(X).ticks(Math.max(3, Math.floor(W / 100)))).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
     const area = (key) => d3.area().defined((p) => p[key] != null).curve(curve).x((p) => X(p.t)).y0(Y(0)).y1((p) => Y(p[key]));
@@ -1483,7 +1484,7 @@ window.StonksTA = function (ctx) {
         .attr("cx", (p) => X(p.t)).attr("cy", (p) => Y(p[key])).attr("r", 3).attr("fill", (p) => (key === "net" && p.net < 0 ? "#ef5350" : c));
     }
     if (showOp) sv.append("path").datum(pts).attr("fill", "none").attr("stroke", "#ffd54f").attr("stroke-width", 1.4).attr("stroke-dasharray", "5 4").attr("d", line("op"));
-    sv.append("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", "rgba(255,255,255,.35)");
+    sv.append("line").attr("x1", M.l).attr("x2", W - M.r).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", StonksTheme.ink(.35));
     // last-value badges on the axis, like the example
     const last = pts[pts.length - 1];
     const badge = (v, color, txt) => {
@@ -1501,7 +1502,7 @@ window.StonksTA = function (ctx) {
       lg.append("text").attr("x", 15).attr("y", k * 15 + 9).attr("font-size", 11).attr("fill", "var(--text)").text(t);
     });
     // hover read-out
-    const tip = box.querySelector(".ta-rntip"), hl = sv.append("line").attr("y1", M.t).attr("y2", Hh - M.b).attr("stroke", "rgba(255,255,255,.35)").style("display", "none");
+    const tip = box.querySelector(".ta-rntip"), hl = sv.append("line").attr("y1", M.t).attr("y2", Hh - M.b).attr("stroke", StonksTheme.ink(.35)).style("display", "none");
     const dot = sv.append("g").style("display", "none");
     const dr = dot.append("circle").attr("r", 3.5).attr("fill", "#e57373"), dn = dot.append("circle").attr("r", 3.5).attr("fill", "#81c784");
     sv.append("rect").attr("x", M.l).attr("y", M.t).attr("width", W - M.r - M.l).attr("height", Hh - M.t - M.b).attr("fill", "transparent")
@@ -1600,6 +1601,7 @@ window.StonksTA = function (ctx) {
     build(true);
   });
   $("#ta-type").addEventListener("change", (e) => { saveTA({ type: e.target.value }); if (raw) build(); });
+  addEventListener("stonks:theme", () => { if (raw) build(); });   // the chart canvas takes its colours from the theme
   $("#ta-log").addEventListener("change", (e) => { saveTA({ log: e.target.checked }); if (main) main.priceScale().applyOptions({ mode: e.target.checked ? L.PriceScaleMode.Logarithmic : L.PriceScaleMode.Normal }); });
   $("#ta-ind").addEventListener("change", (e) => {
     const t = e.target, k = t.dataset.k;

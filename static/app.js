@@ -235,7 +235,7 @@ window.StonksLock.ready.then(() => {
     return `<div class="tt-grid">${PERIODS.map((p) => `<span>${p}</span>`).join("")}${PERIODS.map((p) => {
       const v = changes?.[p];
       const c = color(v);
-      return `<em class="${p === selected ? "sel" : ""}" style="background:${c || "#2a2e39"}">${v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1)}</em>`;
+      return `<em class="${p === selected ? "sel" : ""}" style="background:${c || "var(--nodata)"}">${v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1)}</em>`;
     }).join("")}</div>`;
   }
 
@@ -581,11 +581,14 @@ window.StonksLock.ready.then(() => {
     const fmtMoney = (v, c) => (hide ? HIDDEN : fmtMoney0(v, c));
     const fmtSigned = (v, c) => (hide ? HIDDEN : fmtSigned0(v, c));
     $("#kpis").classList.toggle("private", hide);
+    $("#p-hero").classList.toggle("private", hide);
+    // the headline: what it's worth, today's move and the move since you bought
+    $("#p-hero").innerHTML = `<div class="ph-k">Your portfolio · ${t.count} position${t.count === 1 ? "" : "s"}${t.missing ? ` · <span class="down">${t.missing} without price</span>` : ""}</div>
+      <div class="ph-v">${fmtMoney(t.value, b)}</div>
+      <div class="ph-d"><span class="${cls(t.day_pnl)}"><b>${fmtSigned(t.day_pnl, b)}</b> (${fmtPct(t.day_pct)}) today</span><span class="ph-sep"> · </span><span class="${cls(t.pnl)}">${fmtSigned(t.pnl, b)} (${fmtPct(t.pnl_pct)}) all time</span></div>`;
     $("#kpis").innerHTML = [
-      ["Market value", fmtMoney(t.value, b), `${t.count} position${t.count === 1 ? "" : "s"}${t.missing ? ` · <span class="down">${t.missing} without price</span>` : ""}`],
       ["Invested", fmtMoney(t.cost, b), "cost basis at current FX"],
       ["Unrealized P&L", `<span class="${cls(t.pnl)}">${fmtSigned(t.pnl, b)}</span>`, `<span class="${cls(t.pnl)}">${fmtPct(t.pnl_pct)}</span>`],
-      ["Today", `<span class="${cls(t.day_pnl)}">${fmtSigned(t.day_pnl, b)}</span>`, `<span class="${cls(t.day_pnl)}">${fmtPct(t.day_pct)}</span>`],
       ["Realized + dividends", `<span class="${cls((t.realized || 0) + (t.dividends || 0))}">${fmtSigned((t.realized || 0) + (t.dividends || 0), b)}</span>`,
         `sold ${fmtSigned(t.realized || 0, b)} · div. ${fmtSigned(t.dividends || 0, b)}${t.fees ? ` · fees ${fmtMoney(t.fees, b)}` : ""}`],
       ["Vs index", t.vs_bench == null ? "—" : `<span class="${cls(t.vs_bench)}">${t.vs_bench > 0 ? "+" : t.vs_bench < 0 ? "−" : ""}${Math.abs(t.vs_bench).toFixed(2)} pp</span>`,
@@ -637,7 +640,7 @@ window.StonksLock.ready.then(() => {
     { key: "quantity", label: "Qty", num: true },
     { key: "avg_cost", label: "Avg cost", num: true },
     { key: "price", label: "Price", num: true },
-    { key: "day", label: "1D", num: true },
+    { key: "day", label: "Today", num: true },
     { key: "wk", label: "This week", num: true, title: "Best and worst day of the last 7 days, and the change over the week" },
     { key: "typ", label: "Typical day", num: true, title: "How much it usually moves in a day (last year): half of the days move less than this; 90% of days fall in the range below" },
     { key: "value", label: "Value", num: true },
@@ -664,7 +667,8 @@ window.StonksLock.ready.then(() => {
         unusual = `<div class="sub warn-t" title="${big ? "Bigger than 99% of the days in the last year" : "Outside the range of 90% of the days in the last year"} (90% of days: ${pc(m.q.p5)} … ${pc(m.q.p95)}; 98%: ${pc(m.q.p1)} … ${pc(m.q.p99)})">${big ? "rare move" : "unusual"}</div>`;
       }
     }
-    return `<td class="num ${cls(r)}"><span class="${tkCls(p.symbol)}">${fmtPct(r)}</span>${unusual}</td>`;
+    const eur = p.day_pnl != null && r != null ? `<div class="sub ${cls(p.day_pnl)}">${fmtSigned(p.day_pnl, base())}</div>` : "";
+    return `<td class="num ${cls(r)}"><span class="${tkCls(p.symbol)}">${fmtPct(r)}</span>${eur}${unusual}</td>`;
   }
   function weekCell(p) {
     if (!state.moves?.[p.symbol] && p.quote_type !== "MANUAL") return noMoves(p);
@@ -726,6 +730,8 @@ window.StonksLock.ready.then(() => {
       return (typeof x === "string" ? x.localeCompare(y) : x - y) * dir;
     });
     const t = $("#p-table");
+    const wMax = Math.max(1e-9, ...rows.map((r) => r.weight || 0));
+    const wCell = (w) => (w == null ? `<td class="num">—</td>` : `<td class="num wcell"><span class="wbar"><i style="width:${Math.max(2, w / wMax * 100).toFixed(1)}%"></i></span>${w.toFixed(1)}%</td>`);
     t.tHead.innerHTML = `<tr>${COLS.map((c) => `<th class="sortable ${c.num ? "num" : ""}" data-k="${c.key}"${c.title ? ` title="${esc(c.title)}"` : ""}>${c.label}${c.key === key ? `<span class="arr">${dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("")}<th></th></tr>`;
     const open = state.expanded || (state.expanded = new Set());
     let lc = null;
@@ -755,7 +761,7 @@ window.StonksLock.ready.then(() => {
       <td class="num ${cls(p.pnl)}"><span class="${tkCls(p.symbol)}">${fmtSigned(p.pnl, b)}</span></td>
       <td class="num ${cls(p.pnl_pct)}"><span class="${tkCls(p.symbol)}">${fmtPct(p.pnl_pct)}</span></td>
       ${vsCell(p)}
-      <td class="num">${p.weight == null ? "—" : p.weight.toFixed(1) + "%"}</td>
+      ${wCell(p.weight)}
       <td>${p.lots ? `<div class="row-actions">${p.symbol && p.quote_type !== "MANUAL" ? `<button class="chart-btn" data-sym="${esc(p.symbol)}" title="Technical analysis">Chart</button>` : ""}<button class="sell" title="Record a sale">Sell</button><button class="exp-btn">${open.has(p.mkey) ? "Hide lots" : "Lots"}</button></div>`
         : `<div class="row-actions">${p.symbol && p.quote_type !== "MANUAL" ? `<button class="chart-btn" data-sym="${esc(p.symbol)}" title="Technical analysis">Chart</button>` : ""}<button class="sell" title="Record a sale">Sell</button><button class="edit" title="Edit">Edit</button><button class="del" title="Delete">Delete</button></div>`}</td>
     </tr>` + (p.lots && open.has(p.mkey) ? p.lots.map((l) => lotRow(l, p)).join("") : "")).join("");
@@ -796,19 +802,29 @@ window.StonksLock.ready.then(() => {
   }
 
   // phones: holdings as a list (name, units, value, return); tap one for its sheet (static/sheet.js)
-  const hueOf = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   function renderMobileList(d, rows) {
     const b = base(), t = d.totals, el = $("#p-mlist");
     const list = rows.slice().sort((a, c) => (c.value || 0) - (a.value || 0));
     const arrow = (v) => (v > 0 ? "▲" : v < 0 ? "▼" : "");
+    // the share price the way the table shows it: Trade Republic's euro price first for TR-priced listings in another
+    // currency, otherwise the listing's own; US$ / € for US stocks and crypto as the second figure
+    const pxOf = (p, dc) => {
+      if (!p.ok) return { main: "n/a", alt: "" };
+      if (p.price_eur != null && p.price_currency !== "EUR" && trPriced(p.symbol, p)) return { main: fmtPrice(p.price_eur, "EUR"), alt: fmtPrice(p.price, p.price_currency) };
+      return { main: fmtPrice(p.price, p.price_currency), alt: dc ? fmtPrice(dc.price, dc.ccy) : "" };
+    };
+    const pctAbs = (v) => (v == null || !isFinite(v) ? "—" : `${Math.abs(v).toFixed(2)}%`);
     let mdc = null;
-    el.innerHTML = list.length ? list.map((p) => {
-      const sym = p.symbol || "", man = !p.symbol || p.quote_type === "MANUAL";
+    el.innerHTML = list.length ? `<div class="ml-head"><span>Holdings · price, today</span><span>Value · return</span></div>` + list.map((p) => {
+      const sym = p.symbol || "", man = !p.symbol || p.quote_type === "MANUAL", day = p.changes?.["1D"];
+      const px = pxOf(p, (mdc = dualCcy(p, d)));
       return `<button class="ml-row" data-sym="${esc(sym)}" ${man ? "disabled" : ""}>
-        <span class="ml-logo" style="background:hsl(${hueOf(sym || p.display_name || "?")} 45% 38%)">${esc((sym || p.display_name || "?").replace(/^\^/, "").replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase())}</span>
-        <span class="ml-main"><b>${esc(p.display_name || sym)}</b><span>${fmtNum(p.quantity)} · ${esc(sym)}${p.lots ? ` · ${p.lots.length} lots` : ""}</span></span>
-        <span class="ml-num"><b ${tickAttr(sym)}>${p.ok ? fmtMoney(p.value, b) : "n/a"}</b>${(mdc = dualCcy(p, d))?.vccy ? `<span class="dual">≈ ${fmtMoney(mdc.value(p.value), mdc.vccy)}</span>` : ""}<span class="ml-pnl ${cls(p.pnl)} ${tkCls(sym)}">${p.pnl == null ? "—" : `${fmtSigned(p.pnl, b)} · ${arrow(p.pnl_pct)} ${p.pnl_pct == null ? "—" : Math.abs(p.pnl_pct).toFixed(2) + " %"}`}</span>
-          <span class="ml-day ${cls(p.changes?.["1D"])}">today ${p.day_pnl != null ? `${fmtSigned(p.day_pnl, b)} · ` : ""}${fmtPct(p.changes?.["1D"])}</span>${sym ? extBadge(sym, p.price_currency, p) : ""}</span></button>`;
+        <span class="ml-main"><b>${esc(p.display_name || sym)}</b>
+          <span class="ml-px"><span ${tickAttr(sym)}>${px.main}</span>${day == null ? "" : ` <em class="${cls(day)}">${arrow(day)} ${pctAbs(day)}</em>`}</span>
+          <span class="ml-meta">${esc(sym.replace(/^\^/, ""))} · ${fmtNum(p.quantity)}${p.lots ? ` · ${p.lots.length} lots` : ""}${px.alt ? ` · ≈ ${px.alt}` : ""}${sym ? ` ${extBadge(sym, p.price_currency, p)}` : ""}</span></span>
+        <span class="ml-num"><b class="${tkCls(sym)}">${p.ok ? fmtMoney(p.value, b) : "n/a"}</b>
+          <span class="ml-pnl ${cls(p.pnl)} ${tkCls(sym)}">${p.pnl == null ? "—" : `${fmtSigned(p.pnl, b)} · ${p.pnl_pct == null ? "—" : fmtPct(p.pnl_pct)}`}</span>
+          <span class="ml-day ${cls(p.day_pnl ?? day)}">${p.day_pnl != null ? `today ${fmtSigned(p.day_pnl, b)}` : ""}</span>${mdc?.vccy ? `<span class="dual">≈ ${fmtMoney(mdc.value(p.value), mdc.vccy)}</span>` : ""}</span></button>`;
     }).join("") + `<div class="ml-total"><span>Total · ${list.length} positions</span><b>${fmtMoney(t.value, b)}</b><span class="${cls(t.pnl)}">${fmtSigned(t.pnl, b)} (${fmtPct(t.pnl_pct)})</span></div>`
       : '<div class="empty">No positions yet.</div>';
   }

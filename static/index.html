@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1014">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>stonks-dash</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='9' height='9' fill='%2330cc5a'/%3E%3Crect x='10' width='6' height='9' fill='%23f63538'/%3E%3Crect y='10' width='6' height='6' fill='%23bf4045'/%3E%3Crect x='7' y='10' width='9' height='6' fill='%2335764e'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/vendor/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>stonks<b>dash</b></div>
+  <div class="brand">stonks<b aria-hidden="true">.</b></div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-view="markets" class="active"><svg class="tab-ic" viewBox="0 0 24 24"><rect x="3" y="3" width="10" height="10" rx="1.5"/><rect x="15" y="3" width="6" height="10" rx="1.5"/><rect x="3" y="15" width="6" height="6" rx="1.5"/><rect x="11" y="15" width="10" height="6" rx="1.5"/></svg><span>Markets</span></button>
     <button role="tab" data-view="portfolio"><svg class="tab-ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span><span class="long">My </span>portfolio</span></button>
@@ -31,6 +33,7 @@
     <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
   </button>
   <button id="priv-btn" class="icon-btn" aria-pressed="false" title="Hide the amounts in the summary boxes" aria-label="Restricted mode"></button>
+  <button id="theme-btn" class="icon-btn" title="Theme" aria-label="Theme"></button>
   <button id="lock-btn" class="icon-btn" title="Lock the dashboard now" aria-label="Lock">
     <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
   </button>
@@ -80,6 +83,7 @@
 
   <!-- ============================ PORTFOLIO ============================ -->
   <section id="view-portfolio" class="view" hidden>
+    <div class="p-hero" id="p-hero"></div>
     <div class="kpis" id="kpis"></div>
     <div class="subnav" id="p-subnav" role="tablist">
       <div class="subnav-tabs">
@@ -88,7 +92,8 @@
       <button data-sub="ranges">Highs &amp; lows</button>
       <button data-sub="risk">Risk <span class="nb" id="rk-badge" hidden></span></button>
       <button data-sub="ideas">Ideas</button>
-      <button data-sub="performance">Performance vs index</button>
+      <button data-sub="performance" title="Performance vs index">Performance</button>
+      <button data-sub="projection">Projection</button>
       <button data-sub="allocation">Allocation</button>
       <button data-sub="exposure">Exposure</button>
       <button data-sub="costs">Costs</button>
@@ -234,6 +239,9 @@
     </div>
 
     <!-- risk -->
+    <!-- Monte Carlo projection (static/projection.js) -->
+    <div id="p-sub-projection" class="psub" hidden></div>
+
     <div id="p-sub-risk" class="psub" hidden>
       <div class="toolbar">
         <label class="ctl">Look back <span class="seg" id="rk-years"><button data-v="1">1y</button><button data-v="3">3y</button><button data-v="5">5y</button></span></label>
@@ -710,6 +718,7 @@
 <script src="/static/risk.js"></script>
 <script src="/static/ideas.js"></script>
 <script src="/static/ranges.js"></script>
+<script src="/static/projection.js"></script>
 <script src="/static/portfolio.js"></script>
 <script src="/static/pnlhist.js"></script>
 <script src="/static/dividends.js"></script>

@@ -28,7 +28,7 @@ window.StonksLock = (function () {
     }
     document.body.classList.add("locked");
     el.innerHTML = `<form class="lock-card" autocomplete="off">
-      <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>stonks<b>dash</b></div>${html}
+      <div class="brand">stonks<b aria-hidden="true">.</b></div>${html}
       <p id="lock-msg" class="error" hidden></p></form>`;
     el.querySelector("input")?.focus();
     return el;

@@ -235,7 +235,7 @@ window.StonksHours = function (ctx) {
       const q = quotes[cell.dataset.idx];
       const v = q?.ok ? q.changes?.["1D"] : null;
       cell.innerHTML = q?.ok
-        ? `<span class="idx-sym">${esc(cell.dataset.idx.replace(/^\^/, ""))}</span><span class="idx-chg" style="background:${color(v) || "#2a2e39"}">${fmtPct(v)}</span>`
+        ? `<span class="idx-sym">${esc(cell.dataset.idx.replace(/^\^/, ""))}</span><span class="idx-chg" style="background:${color(v) || "var(--nodata)"}">${fmtPct(v)}</span>`
         : `<span class="idx-sym">${esc(cell.dataset.idx.replace(/^\^/, ""))}</span><span class="idx-chg na">—</span>`;
     }
   }

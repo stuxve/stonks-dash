@@ -82,7 +82,7 @@ window.StonksPnlHist = function (ctx) {
     // short axis labels: +€20K, −5%
     const cmp = new Intl.NumberFormat(undefined, { style: "currency", currency: b, notation: "compact", maximumFractionDigits: 1 });
     const tickFmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + (unit() === "pct" ? `${Math.abs(v)}%` : cmp.format(Math.abs(v)));
-    sv.append("g").selectAll("line").data(Y.ticks(6)).join("line").attr("x1", Mg.l).attr("x2", W - Mg.r).attr("y1", Y).attr("y2", Y).attr("stroke", "rgba(255,255,255,.05)");
+    sv.append("g").selectAll("line").data(Y.ticks(6)).join("line").attr("x1", Mg.l).attr("x2", W - Mg.r).attr("y1", Y).attr("y2", Y).attr("stroke", StonksTheme.ink(.06));
     sv.append("g").attr("transform", `translate(${W - Mg.r},0)`).call(d3.axisRight(Y).ticks(6).tickFormat(tickFmt)).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
     sv.append("g").attr("transform", `translate(0,${H - Mg.b})`).call(d3.axisBottom(X).ticks(Math.max(3, Math.floor(W / 150)))).call((g) => g.selectAll("text").attr("fill", "var(--muted)")).call((g) => g.selectAll("line,path").attr("stroke", "var(--border)"));
     const area = d3.area().curve(d3.curveMonotoneX).x((p) => X(p.t)).y0(Y(0)).y1((p) => Y(p.y));
@@ -91,7 +91,7 @@ window.StonksPnlHist = function (ctx) {
       sv.append("path").datum(pts).attr("clip-path", `url(#${clip})`).attr("fill", fill).attr("d", area);
       sv.append("path").datum(pts).attr("clip-path", `url(#${clip})`).attr("fill", "none").attr("stroke", stroke).attr("stroke-width", 1.8).attr("d", line);
     }
-    sv.append("line").attr("x1", Mg.l).attr("x2", W - Mg.r).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", "rgba(255,255,255,.35)").attr("stroke-dasharray", "4 4");
+    sv.append("line").attr("x1", Mg.l).attr("x2", W - Mg.r).attr("y1", Y(0)).attr("y2", Y(0)).attr("stroke", StonksTheme.ink(.35)).attr("stroke-dasharray", "4 4");
     const last = pts[pts.length - 1], up = last.y >= 0;
     sv.selectAll(".tick text").filter((v) => typeof v === "number" && Math.abs(Y(v) - Y(last.y)) < 13).attr("opacity", 0);   // under the live tag
     const g = sv.append("g").attr("transform", `translate(${W - Mg.r + 1},${Y(last.y)})`);
@@ -99,7 +99,7 @@ window.StonksPnlHist = function (ctx) {
     g.append("text").attr("x", 4).attr("y", 4).attr("font-size", 10.5).attr("fill", "#fff").text(strip(fmtY(last.y)));
     sv.append("circle").attr("cx", X(last.t)).attr("cy", Y(last.y)).attr("r", 3.5).attr("fill", up ? "var(--up)" : "var(--down)");
     // hover read-out
-    const tip = box.querySelector(".pnlh-tip"), hl = sv.append("line").attr("y1", Mg.t).attr("y2", H - Mg.b).attr("stroke", "rgba(255,255,255,.35)").style("display", "none");
+    const tip = box.querySelector(".pnlh-tip"), hl = sv.append("line").attr("y1", Mg.t).attr("y2", H - Mg.b).attr("stroke", StonksTheme.ink(.35)).style("display", "none");
     const dot = sv.append("circle").attr("r", 3.5).attr("fill", "var(--text)").style("display", "none");
     // mouse: hover; finger: drag sideways to scrub (vertical swipes still scroll the page), lift to hide
     let down = false;

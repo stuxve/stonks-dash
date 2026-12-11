@@ -5,13 +5,14 @@ window.StonksPortfolio = function (ctx) {
     showTip, moveTip, hideTip, autoGroup, shownPositions, pView, attachSearch, openPosition, loadPortfolio,
     CURRENCIES, TYPE_LABEL, $, $$ } = ctx;
 
-  const SUBS = ["holdings", "targets", "ranges", "risk", "ideas", "performance", "allocation", "exposure", "costs", "taxes", "ledger"];
+  const SUBS = ["holdings", "targets", "ranges", "risk", "ideas", "performance", "projection", "allocation", "exposure", "costs", "taxes", "ledger"];
   const ins = window.StonksInsights(ctx);
   const tgt = window.StonksTargets({ ...ctx, feeFor: ins.feeFor, openTx });
   const tele = window.StonksTelegram(ctx);
   const rk = window.StonksRisk({ ...ctx, targets: tgt });
   const rng = window.StonksRanges(ctx);
   const idea = window.StonksIdeas(ctx);
+  const proj = window.StonksProjection(ctx);
   let sub = "holdings";
   try { sub = localStorage.getItem("stonks.psub") || "holdings"; } catch {}
   if (!SUBS.includes(sub)) sub = "holdings";
@@ -39,6 +40,7 @@ window.StonksPortfolio = function (ctx) {
     else if (sub === "risk") rk.refresh(silent);
     else if (sub === "ranges") rng.refresh(silent);
     else if (sub === "ideas") idea.refresh(silent);
+    else if (sub === "projection") proj.refresh(silent);
     else ins.refresh(sub, silent);
   }
   // called by app.js after every portfolio reload (buy/sell saved, currency switch, auto-refresh)

@@ -25,6 +25,7 @@ from . import stream as streammod
 from . import trlive
 from . import auth as authmod
 from . import bonds as bondsmod
+from . import projection as projmod
 from .market import ISIN_RE, ISIN_SYMBOL, PERIODS, MockProvider, QuoteEngine, YahooProvider, normalize_currency
 from .sessions import CATALOG, DEFAULT_EXCHANGES, SessionService
 
@@ -141,6 +142,18 @@ class TRConfigIn(BaseModel):
     isin: dict[str, str | None] | None = None       # any other ticker -> ISIN | "auto" | "none"
 
 
+class ProjectionIn(BaseModel):
+    years: int = Field(15, ge=1, le=40)
+    monthly: float = Field(0, ge=0, le=1_000_000)          # contribution a month, in the base currency
+    growth: float = Field(0, ge=-10, le=25)                # % a year the contribution grows
+    target: float | None = Field(None, ge=0)
+    inflation: float = Field(2.0, ge=0, le=15)
+    real: bool = True                                       # amounts in today's money
+    start: float | None = Field(None, ge=0)                 # starting value (default: today's market value)
+    mix: dict[str, float] | None = None                     # class -> weight %, default: today's mix
+    mu: dict[str, float] | None = None                      # class -> expected % a year
+
+
 class FillIn(BaseModel):
     account: str | None = None
     overwrite: bool = False
@@ -225,7 +238,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         async def __call__(self, scope, receive, send):
             if (scope["type"] != "http" or scope["method"] == "GET" or not scope["path"].startswith("/api/")
                     or scope["path"] == "/api/settings"                   # settings: put_settings decides
-                    or scope["path"].startswith(("/api/auth", "/api/tr/"))):   # lock / TR login: no data changed
+                    or scope["path"].startswith(("/api/auth", "/api/tr/", "/api/projection"))):   # no data changed
                 return await self.inner(scope, receive, send)
             status = {}
 
@@ -1177,6 +1190,94 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             if 1 / sum(v * v for v in sh) >= 3 and sh[0] <= 0.5:
                 return d, first
         return None, first or {}
+
+    # ------------------------------------------------------------------ Monte Carlo projection (app/projection.py)
+    PJ_PROXY = {"Equity": "^GSPC", "Bonds": "AGG", "Commodities": "GSG", "Crypto": "BTC-USD"}
+    PJ_CLASS = {"equity": "Equity", "bond": "Bonds", "gold": "Commodities", "crypto": "Crypto", "other": "Equity"}
+    _pj_cache: dict = {}
+
+    def _pj_inputs(base: str) -> dict:
+        """Today's mix by asset class and each class's monthly returns (your holdings, gaps filled with a long
+        index), cached an hour."""
+        hit = _pj_cache.get(base)
+        if hit and time.time() - hit[0] < 3600:
+            return hit[1]
+        lots, _sells, _divs, fr = _context(base)
+        rows, tot, _ = _open_rows(base, lots, fr)
+        overrides = db.get_settings().get("fund_profiles") or {}
+        syms = sorted({r["symbol"] for r in rows if r["symbol"] and r["manual_price"] is None})
+        meta = engine.meta(syms) if syms else {}
+        hold: dict[str, dict] = {}
+        cls_value = {c: 0.0 for c in projmod.CLASSES}
+        for r in rows:
+            if not r["ok"]:
+                continue
+            sym = r["symbol"] if r["manual_price"] is None else None
+            m = meta.get(sym) or {} if sym else {}
+            c = PJ_CLASS[_asset_class(sym or "", r, m, overrides)]
+            name = " ".join(filter(None, [m.get("long_name"), m.get("name"), r.get("display_name")]))
+            if c == "Equity" and re.search(r"commodit|\bgold\b|\bsilver\b|\boro\b|rohstoff", name, re.I):
+                c = "Commodities"
+            cls_value[c] += r["value"]
+            if sym:
+                h = hold.setdefault(sym, {"cls": c, "value": 0.0, "name": r.get("display_name") or sym})
+                h["value"] += r["value"]
+        since = date.today() - timedelta(days=int(25 * 365.25))
+        px, pmeta = _base_prices(base, list(hold), since)
+        _splice_proxies(base, px, list(hold), pmeta, {k: {"quote_type": (meta.get(k) or {}).get("quote_type"),
+                                                          "display_name": v["name"]} for k, v in hold.items()}, since)
+        prox, _ = _base_prices(base, list(PJ_PROXY.values()), since)
+        R = {}
+        for c in projmod.CLASSES:
+            mine = {k: projmod.monthly(px[k]) for k, v in hold.items() if v["cls"] == c and k in px}
+            w = {k: hold[k]["value"] for k in mine}
+            pser = prox.get(PJ_PROXY[c])
+            R[c] = projmod.class_returns(mine, w, projmod.monthly(pser) if pser is not None else None)
+        R = pd.DataFrame(R).iloc[:-1] if R else pd.DataFrame()   # the current month isn't finished
+        total = sum(cls_value.values())
+        # what you've put in a month over the last 12 months (buys minus sales), as a default contribution
+        cutoff = date.today() - timedelta(days=365)
+        bought = sum(ledger.lot_cost_native(x, float(x["quantity"] or 0)) * (engine.fx_rates({x["currency"]}, base).get(x["currency"]) or 1)
+                     for x in lots if x.get("bought_at") and str(x["bought_at"]) >= cutoff.isoformat())
+        out = {"value": total, "mix": {c: round(v / total * 100, 2) if total else 0 for c, v in cls_value.items()},
+               "holdings": {c: sorted([k for k, v in hold.items() if v["cls"] == c], key=lambda k: -hold[k]["value"])
+                            for c in projmod.CLASSES},
+               "R": R, "monthly_guess": round(bought / 12, -1) if bought else 0,
+               "vol": {c: (round(float(R[c].dropna().std() * np.sqrt(12) * 100), 1) if c in R and R[c].notna().sum() > 12 else None)
+                       for c in projmod.CLASSES},
+               "since": {c: (R[c].dropna().index[0].strftime("%Y-%m") if c in R and R[c].notna().any() else None)
+                         for c in projmod.CLASSES}}
+        _pj_cache[base] = (time.time(), out)
+        return out
+
+    @app.get("/api/projection/defaults")
+    def projection_defaults(base: str | None = None):
+        """Today's value and mix by asset class, the default assumptions, and how much history each class has."""
+        b = base_or_default(base)
+        d = _pj_inputs(b)
+        saved = db.get_settings().get("projection") or {}
+        return {"base": b, "value": round(d["value"], 2), "mix": d["mix"], "holdings": d["holdings"],
+                "mu": projmod.DEFAULT_MU, "vol": d["vol"], "since": d["since"],
+                "monthly_guess": d["monthly_guess"], "saved": saved}
+
+    @app.post("/api/projection")
+    def projection_run(body: ProjectionIn, base: str | None = None):
+        """10 000 scenarios of the portfolio's value (app/projection.py). Same inputs, same answer."""
+        b = base_or_default(base)
+        d = _pj_inputs(b)
+        mix = {c: float(v) for c, v in (body.mix or d["mix"]).items() if c in projmod.CLASSES and v and v > 0}
+        mu = {**projmod.DEFAULT_MU, **{c: float(v) for c, v in (body.mu or {}).items() if c in projmod.CLASSES}}
+        if any(not -20 <= v <= 40 for v in mu.values()):
+            raise HTTPException(400, "Expected returns must be between −20 % and 40 % a year.")
+        start = d["value"] if body.start is None else body.start
+        R = d["R"][[c for c in mix if c in d["R"]]] if len(d["R"]) else d["R"]
+        try:
+            res = projmod.simulate(R, mix, mu, start, body.monthly, body.growth, body.years, body.target,
+                                   body.inflation, body.real)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        db.update_settings({"projection": body.model_dump()})
+        return {"base": b, "start": start, "mu": mu, "inputs": body.model_dump(), **res}
 
     @app.get("/api/risk")
     def risk_view(base: str | None = None, years: int = Query(3, ge=1, le=10), bench: str | None = None):
@@ -3561,7 +3662,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         def index():
             # cache-bust JS/CSS so a rebuilt container never runs with stale browser-cached assets
             html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-            for name in ("app.js", "hours.js", "planner.js", "portfolio.js", "insights.js", "targets.js", "telegram.js", "risk.js", "ideas.js", "ranges.js", "ta.js", "ta-ind.js", "ta-ext.js", "pnlhist.js", "dividends.js", "sheet.js", "premarket.js", "trpanel.js", "lock.js", "bonds.js", "app.css"):
+            for name in ("app.js", "hours.js", "planner.js", "portfolio.js", "insights.js", "targets.js", "telegram.js", "risk.js", "ideas.js", "ranges.js", "ta.js", "ta-ind.js", "ta-ext.js", "pnlhist.js", "dividends.js", "sheet.js", "premarket.js", "trpanel.js", "lock.js", "bonds.js", "projection.js", "theme.js", "app.css"):
                 f = STATIC_DIR / name
                 if f.exists():
                     v = hashlib.sha1(f.read_bytes()).hexdigest()[:10]
