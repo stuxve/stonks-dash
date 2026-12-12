@@ -716,6 +716,23 @@ window.StonksLock.ready.then(() => {
     return `<span ${tickAttr(p.symbol)}>${fmtPrice(p.price, p.price_currency)}</span>${dc ? dualLine(fmtPrice(dc.price, dc.ccy)) : ""}`;
   }
 
+  // rows → [{name, rows, value, pnl, pnlPct, day, dayPct}] by the Group setting, biggest group first (null = no grouping)
+  function groupRows(rows, mode) {
+    if (!mode || mode === "none") return null;
+    const m = new Map();
+    for (const r of rows) {
+      const name = autoGroup(r, mode);
+      if (!m.has(name)) m.set(name, []);
+      m.get(name).push(r);
+    }
+    const sum = (a, k) => a.reduce((x, r) => x + (r[k] || 0), 0);
+    return [...m.entries()].map(([name, rs]) => {
+      const ok = rs.filter((r) => r.ok), value = sum(ok, "value"), cost = sum(ok, "cost"), day = sum(ok, "day_pnl");
+      return { name, rows: rs, value, pnl: value - cost, pnlPct: cost ? (value / cost - 1) * 100 : null, day,
+        dayPct: value - day ? day / (value - day) * 100 : null };
+    }).sort((a, c) => c.value - a.value);
+  }
+
   function renderTable(d, positions = d.positions) {
     const b = base();
     const total = d.totals.value || 0;
@@ -750,7 +767,7 @@ window.StonksLock.ready.then(() => {
       <td class="num">${total && l.value ? (l.value / total * 100).toFixed(1) + "%" : "—"}</td>
       <td><div class="row-actions"><button class="sell" title="Sell from this account">Sell</button><button class="edit" title="Edit lot">Edit</button><button class="del" title="Delete lot">Delete</button></div></td></tr>`;
     let dc = null;
-    t.tBodies[0].innerHTML = rows.map((p) => (dc = null, p.lots ? `<tr class="merged ${open.has(p.mkey) ? "open" : ""}" data-mkey="${esc(p.mkey)}">` : `<tr data-id="${p.id}">`) + `
+    const rowHtml = (p) => (dc = null, p.lots ? `<tr class="merged ${open.has(p.mkey) ? "open" : ""}" data-mkey="${esc(p.mkey)}">` : `<tr data-id="${p.id}">`) + `
       <td class="asset">${p.lots ? `<button class="exp" title="Show lots">${open.has(p.mkey) ? "▾" : "▸"}</button>` : ""}<b>${esc(p.symbol || "—")}</b>${p.quote_type === "MANUAL" ? '<span class="pill">manual</span>' : ""}${p.lots ? `<span class="pill">${p.lots.length} lots</span>` : ""}${p.price_source ? `<span class="pill" title="Yahoo's prices for ${esc(p.symbol)} are short or stale, so prices, charts and alerts use ${esc(p.price_source)}, another listing of the same fund (same currency and price).">via ${esc(p.price_source)}</span>` : ""}<div class="sub">${esc(p.display_name)}</div></td>
       <td>${esc(p.account || "")}${p.group_name ? `<div class="sub">${esc(p.group_name)}</div>` : ""}</td>
       ${heldCell(p.bought_at, p.lots ? "since " : "")}
@@ -765,7 +782,18 @@ window.StonksLock.ready.then(() => {
       ${wCell(p.weight)}
       <td>${p.lots ? `<div class="row-actions">${p.symbol && p.quote_type !== "MANUAL" ? `<button class="chart-btn" data-sym="${esc(p.symbol)}" title="Technical analysis">Chart</button>` : ""}<button class="sell" title="Record a sale">Sell</button><button class="exp-btn">${open.has(p.mkey) ? "Hide lots" : "Lots"}</button></div>`
         : `<div class="row-actions">${p.symbol && p.quote_type !== "MANUAL" ? `<button class="chart-btn" data-sym="${esc(p.symbol)}" title="Technical analysis">Chart</button>` : ""}<button class="sell" title="Record a sale">Sell</button><button class="edit" title="Edit">Edit</button><button class="del" title="Delete">Delete</button></div>`}</td>
-    </tr>` + (p.lots && open.has(p.mkey) ? p.lots.map((l) => lotRow(l, p)).join("") : "")).join("");
+    </tr>` + (p.lots && open.has(p.mkey) ? p.lots.map((l) => lotRow(l, p)).join("") : "");
+    // Group (the same setting as the heatmap): a header row per account / group / sector / type with its subtotals;
+    // click one to fold it. Rows keep the column sort inside each group; groups go biggest first.
+    const groups = groupRows(rows, pView().group);
+    const shut = state.grpShut || (state.grpShut = new Set());
+    t.tBodies[0].innerHTML = groups ? groups.map((g) => {
+      const k = `${pView().group}:${g.name}`, closed = shut.has(k);
+      return `<tr class="grp-row ${closed ? "shut" : ""}" data-grp="${esc(k)}"><td colspan="6"><span class="grp-car">${closed ? "▸" : "▾"}</span><b>${esc(g.name || "—")}</b> <span class="sub">${g.rows.length} position${g.rows.length === 1 ? "" : "s"}</span></td>
+        <td class="num ${cls(g.dayPct)}">${fmtPct(g.dayPct)}<div class="sub ${cls(g.day)}">${fmtSigned(g.day, b)}</div></td><td></td><td></td>
+        <td class="num"><b>${fmtMoney(g.value, b)}</b></td><td class="num ${cls(g.pnl)}">${fmtSigned(g.pnl, b)}</td><td class="num ${cls(g.pnlPct)}">${fmtPct(g.pnlPct)}</td><td></td>
+        <td class="num">${total ? (g.value / total * 100).toFixed(1) + "%" : "—"}</td><td></td></tr>` + (closed ? "" : g.rows.map(rowHtml).join(""));
+    }).join("") : rows.map(rowHtml).join("");
     const tt = d.totals;
     t.tFoot.innerHTML = rows.length ? `<tr><td>Total</td><td></td><td></td><td></td><td></td><td></td>
       <td class="num ${cls(tt.day_pct)}">${fmtPct(tt.day_pct)}</td><td></td><td></td><td class="num">${fmtMoney(tt.value, b)}</td>
@@ -805,7 +833,10 @@ window.StonksLock.ready.then(() => {
   // phones: holdings as a list (name, units, value, return); tap one for its sheet (static/sheet.js)
   function renderMobileList(d, rows) {
     const b = base(), t = d.totals, el = $("#p-mlist");
-    const list = rows.slice().sort((a, c) => (c.value || 0) - (a.value || 0));
+    const byValue = (a, c) => (c.value || 0) - (a.value || 0);
+    const grouped = groupRows(rows.slice().sort(byValue), pView().group);
+    const list = grouped ? grouped.flatMap((g) => g.rows) : rows.slice().sort(byValue);
+    const heads = new Map((grouped || []).map((g) => [g.rows[0], g]));
     const arrow = (v) => (v > 0 ? "▲" : v < 0 ? "▼" : "");
     // the share price the way the table shows it: Trade Republic's euro price first for TR-priced listings in another
     // currency, otherwise the listing's own; US$ / € for US stocks and crypto as the second figure
@@ -819,7 +850,9 @@ window.StonksLock.ready.then(() => {
     el.innerHTML = list.length ? `<div class="ml-head"><span>Holdings · price, today</span><span>Value · return</span></div>` + list.map((p) => {
       const sym = p.symbol || "", man = !p.symbol || p.quote_type === "MANUAL", day = p.changes?.["1D"];
       const px = pxOf(p, (mdc = dualCcy(p, d)));
-      return `<button class="ml-row" data-sym="${esc(sym)}" ${man ? "disabled" : ""}>
+      const g = heads.get(p);
+      const head = g ? `<div class="ml-grp"><b>${esc(g.name || "—")}</b><span>${fmtMoney(g.value, b)} · <em class="${cls(g.pnl)}">${fmtPct(g.pnlPct)}</em></span></div>` : "";
+      return `${head}<button class="ml-row" data-sym="${esc(sym)}" ${man ? "disabled" : ""}>
         <span class="ml-main"><b>${esc(p.display_name || sym)}</b>
           <span class="ml-px"><span ${tickAttr(sym)}>${px.main}</span>${day == null ? "" : ` <em class="${cls(day)}">${arrow(day)} ${pctAbs(day)}</em>`}</span>
           <span class="ml-meta">${esc(sym.replace(/^\^/, ""))} · ${fmtNum(p.quantity)}${p.lots ? ` · ${p.lots.length} lots` : ""}${px.alt ? ` · ≈ ${px.alt}` : ""}${sym ? ` ${extBadge(sym, p.price_currency, p)}` : ""}</span></span>
@@ -834,6 +867,12 @@ window.StonksLock.ready.then(() => {
     if (r && r.dataset.sym) sheet.open(r.dataset.sym);
   });
   $("#p-table").addEventListener("click", async (e) => {
+    const gr = e.target.closest("tr.grp-row");
+    if (gr) {
+      const shut = state.grpShut || (state.grpShut = new Set()), k = gr.dataset.grp;
+      shut.has(k) ? shut.delete(k) : shut.add(k);
+      return keepScroll(() => renderTable(state.port, shownPositions(state.port, pView())));
+    }
     const sym = e.target.closest("td.asset > b");
     if (sym && !e.target.closest(".lot-row")) {
       const s = sym.textContent.trim();
