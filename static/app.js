@@ -713,7 +713,8 @@ window.StonksLock.ready.then(() => {
     if (!p.ok) return '<span class="down">n/a</span>';
     if (p.price_eur != null && p.price_currency !== "EUR" && trPriced(p.symbol, p))
       return `<span ${tickAttr(p.symbol)}>${fmtPrice(p.price_eur, "EUR")}</span>${dualLine(fmtPrice(p.price, p.price_currency))}`;
-    return `<span ${tickAttr(p.symbol)}>${fmtPrice(p.price, p.price_currency)}</span>${dc ? dualLine(fmtPrice(dc.price, dc.ccy)) : ""}`;
+    const nav = p.quote_type === "MUTUALFUND" && p.last_date ? `<div class="sub" title="Index funds have one price a day: the NAV of that date">NAV ${fmtDate(p.last_date).replace(/,? \d{4}$/, "")}</div>` : "";
+    return `<span ${tickAttr(p.symbol)}>${fmtPrice(p.price, p.price_currency)}</span>${dc ? dualLine(fmtPrice(dc.price, dc.ccy)) : ""}${nav}`;
   }
 
   // rows → [{name, rows, value, pnl, pnlPct, day, dayPct}] by the Group setting, biggest group first (null = no grouping)
@@ -1411,10 +1412,40 @@ window.StonksLock.ready.then(() => {
     try {
       const q = await api(`/api/quote/${encodeURIComponent(sym.toUpperCase())}`);
       if (!q.ok) { box.innerHTML = `<span class="down">No price data for ${esc(sym)}.</span> Check the ticker or use a manual price.`; return; }
-      box.innerHTML = `${esc(q.name)} · last <b>${fmtPrice(q.price, q.currency)}</b> <span class="${cls(q.changes["1D"])}">${fmtPct(q.changes["1D"])}</span>`;
+      const nav = q.quote_type === "MUTUALFUND";
+      box.innerHTML = `${esc(q.name)} · ${nav ? "NAV" : "last"} <b>${fmtPrice(q.price, q.currency)}</b> <span class="${cls(q.changes["1D"])}">${fmtPct(q.changes["1D"])}</span>${nav && q.last_date ? ` <span class="muted-t">· ${fmtDate(q.last_date)}</span>` : ""}`;
       if (setCurrency && CURRENCIES.includes(q.currency)) posForm.currency.value = q.currency;
     } catch (e) { box.textContent = e.message; }
   }
+  // popular index funds: pick one → its Yahoo id (0P….F for mutual funds) from the ISIN, name, currency and last NAV
+  let popularFunds = null;
+  $("#pos-funds").addEventListener("toggle", async (e) => {
+    if (!e.target.open || popularFunds) return;
+    try { popularFunds = await api("/api/funds/popular"); } catch { popularFunds = []; }
+    const by = {};
+    for (const f of popularFunds) (by[f.region] ||= []).push(f);
+    $("#pos-funds-list").innerHTML = Object.entries(by).map(([rg, fs]) => `<div class="pf-grp"><span class="pf-h">${esc(rg)}</span>${fs.map((f) =>
+      `<button type="button" class="pf" data-isin="${esc(f.isin)}" title="${esc(f.isin)} · tracks ${esc(f.index)}">${esc(f.name)}<small>${esc(f.isin)}</small></button>`).join("")}</div>`).join("");
+  });
+  $("#pos-funds-list").addEventListener("click", async (e) => {
+    const b = e.target.closest(".pf[data-isin]");
+    if (!b) return;
+    const box = $("#pos-quote");
+    box.textContent = "Finding the fund on Yahoo…";
+    try {
+      const r = await api(`/api/funds/lookup?isin=${encodeURIComponent(b.dataset.isin)}`);
+      if (!r.symbol) {
+        box.innerHTML = `<span class="warn-t">${esc(r.reason)}</span>`;
+        posForm.name.value = posForm.name.value || b.firstChild.textContent;
+        $("#pos-manual").checked = true; $("#pos-manual-wrap").hidden = false; posForm.symbol.value = "";
+        return;
+      }
+      posForm.symbol.value = r.symbol;
+      if (!posForm.name.value) posForm.name.value = b.firstChild.textContent;
+      $("#pos-funds").open = false;
+      previewQuote(r.symbol, true);
+    } catch (err) { box.textContent = err.message; }
+  });
   $("#add-position").addEventListener("click", () => openPosition(null));
   function openPosition(p, prefill = null) {
     editingPos = p;

@@ -152,3 +152,23 @@ DEFAULT_SETTINGS = {
     "tax_prior_losses": {},      # {year: loss amount in EUR} from before you used the app
     "tax_brackets": [[6000, 0.19], [50000, 0.21], [200000, 0.23], [300000, 0.27], [None, 0.30]],
 }
+
+
+# Popular index (mutual) funds sold to investors in Spain (MyInvestor, Openbank, Renta 4, Indexa…), by ISIN. Yahoo lists
+# most of them under a Morningstar id (0P….F) with one price a day (the NAV); the app finds it from the ISIN.
+POPULAR_INDEX_FUNDS = [
+    ("IE00B03HD191", "Vanguard Global Stock Index Fund EUR Acc", "MSCI World", "Global"),
+    ("IE00BYX5NX33", "Fidelity MSCI World Index Fund P-ACC-EUR", "MSCI World", "Global"),
+    ("LU0996182563", "Amundi Index MSCI World AE-C", "MSCI World", "Global"),
+    ("IE00BD0NCM55", "iShares Developed World Index Fund (IE) D Acc EUR", "MSCI World", "Global"),
+    ("IE00B42W4L06", "Vanguard Global Small-Cap Index Fund EUR Acc", "MSCI World Small Cap", "Global"),
+    ("IE0032126645", "Vanguard U.S. 500 Stock Index Fund EUR Acc", "S&P 500", "United States"),
+    ("IE00BYX5MX67", "Fidelity S&P 500 Index Fund P-ACC-EUR", "S&P 500", "United States"),
+    ("LU0996179007", "Amundi Index S&P 500 AE-C", "S&P 500", "United States"),
+    ("IE0007987708", "Vanguard European Stock Index Fund EUR Acc", "MSCI Europe", "Europe"),
+    ("IE0008248803", "Vanguard Eurozone Stock Index Fund EUR Acc", "MSCI EMU", "Europe"),
+    ("IE0007286036", "Vanguard Japan Stock Index Fund EUR Acc", "MSCI Japan", "Asia-Pacific"),
+    ("IE0007201266", "Vanguard Pacific ex-Japan Stock Index Fund EUR Acc", "MSCI Pacific ex Japan", "Asia-Pacific"),
+    ("IE0031786696", "Vanguard Emerging Markets Stock Index Fund EUR Acc", "MSCI Emerging Markets", "Emerging"),
+    ("IE00B18GC888", "Vanguard Global Bond Index Fund EUR Hedged Acc", "Bloomberg Global Aggregate (hedged)", "Bonds"),
+]

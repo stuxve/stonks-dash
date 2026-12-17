@@ -45,20 +45,20 @@ PROFILES = {
 
 # order matters: first match wins
 PROFILE_RULES = [
-    (r"s&p ?500|sp ?500|core s&p|\bvoo\b|\bspy\b|\bcspx\b|\bsxr8\b|\bvusa\b", "sp500"),
+    (r"s&p ?500|sp ?500|core s&p|\bus 500\b|u\.s\. 500|\bvoo\b|\bspy\b|\bcspx\b|\bsxr8\b|\bvusa\b", "sp500"),
     (r"nasdaq|\bqqq\b|\beqqq\b", "nasdaq100"),
     (r"total stock market|total market|\bvti\b", "us_total"),
     (r"all[- ]world|acwi|all cap|total world|\bvwce\b|\bvt\b|global all", "all_world"),
-    (r"emerging|\bem imi\b|msci em\b|\bis3n\b|\beimi\b", "emerging"),
+    (r"emerging|\bemerg|\bem mkts?\b|\bem stk\b|\bem imi\b|msci em\b|\bis3n\b|\beimi\b", "emerging"),
     (r"treasury|aggregate|\bagg\b|\bbnd\b|\btlt\b|us bond|govt bond", "us_bonds"),
-    (r"global bond|global aggregate|bond index", "global_bonds"),
+    (r"global bond|global aggregate|bond index|\bgl?b bd\b|\bbd idx\b", "global_bonds"),
     (r"gold|\bgld\b|\bsgln\b|\b4gld\b", "gold"),
     (r"euro stoxx|\bemu\b|eurozone|euro area", "eurozone"),
     (r"stoxx europe|europe 600|msci europe|europe|\bmeud\b", "europe"),
     (r"ibex|spain|españa", "spain"),
     (r"japan|nikkei|topix", "japan"),
     (r"ftse 100|united kingdom|\buk\b", "uk"),
-    (r"world|global stock|developed|\biwda\b|\beunl\b|\bxdwd\b|\bswda\b", "msci_world"),
+    (r"world|\bwld\b|global stock|\bgl?b ?stk\b|\bgbl stk\b|developed|\bdev wld\b|\biwda\b|\beunl\b|\bxdwd\b|\bswda\b", "msci_world"),
 ]
 
 COUNTRY_CCY = {

@@ -85,6 +85,7 @@ The size and group choices are saved per board. Period, range and currency are g
 - **Quantity** and **average cost per unit**.
 - **Cost currency**: the currency you paid in. If you bought a US stock from a EUR account, enter the EUR cost per share, and P&L will include the FX effect exactly. If the cost currency differs from the base currency, the cost is converted at today's FX rate.
 - **Account** and **Group**, used to group the treemap.
+- **Index funds** (Vanguard, Fidelity, Amundi, iShares index funds…): open *Index fund?* in the dialog and pick a popular one, or type any fund's ISIN in Symbol. The app finds Yahoo's listing for it (mutual funds appear under a Morningstar id like `0P00000WLG.F`) and its last NAV. Funds have one price a day, published the next working day, so the table shows the NAV's date and "Today" is the last NAV's change. Look-through exposure recognises their index from the name (MSCI World, S&P 500, emerging markets, Europe, global bonds…).
 - **Manual price**, for assets Yahoo doesn't cover (pension plans, some funds). Update it whenever you like.
 
 **Portfolio sub-tabs.**

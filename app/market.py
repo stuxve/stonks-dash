@@ -158,8 +158,11 @@ class YahooProvider:
             info = t.get_info() or {}
         except Exception as e:
             log.info("info failed for %s: %s", symbol, e)
+        short = info.get("shortName")
+        if short and short.upper() == symbol.upper():      # mutual funds (0P… ids): Yahoo's "short name" is the id
+            short = None
         meta = {
-            "name": info.get("shortName") or info.get("longName") or symbol,
+            "name": short or info.get("longName") or symbol,
             "long_name": info.get("longName"),
             "currency": info.get("currency"),
             "quote_type": info.get("quoteType"),
@@ -470,9 +473,12 @@ class YahooProvider:
         for q in quotes:
             if not q.get("symbol"):
                 continue
+            short = q.get("shortname")
+            if short and short.upper() == q["symbol"].upper():   # mutual funds: the short name is just the 0P… id
+                short = None
             out.append({
                 "symbol": q["symbol"],
-                "name": q.get("shortname") or q.get("longname") or q["symbol"],
+                "name": short or q.get("longname") or q["symbol"],
                 "exchange": q.get("exchDisp") or q.get("exchange"),
                 "type": q.get("typeDisp") or q.get("quoteType"),
             })
@@ -528,6 +534,8 @@ class MockProvider:
         if sym.endswith("=X"):
             pair = sym[:-2]
             return pair[3:6] if len(pair) == 6 else "USD"
+        if sym.startswith("0P"):
+            return "EUR"
         for suf, c in ((".DE", "EUR"), (".MU", "EUR"), (".AS", "EUR"), (".PA", "EUR"), (".MC", "EUR"), (".MI", "EUR"),
                        (".LS", "EUR"), (".L", "GBp"), (".SW", "CHF"), (".CO", "DKK"), (".SS", "CNY"),
                        (".HK", "HKD"), (".T", "JPY")):
@@ -621,8 +629,8 @@ class MockProvider:
         elif qt == "CRYPTOCURRENCY":
             cap = float(np.exp(r.uniform(np.log(5e9), np.log(1.8e12))))
         return {
-            "name": symbol.split(".")[0].replace("^", "") + (" Index" if qt == "INDEX" else " Corp" if qt == "EQUITY" else ""),
-            "long_name": {"IBCF.MU": "iShsV-S&P500 EUR Hgd U.ETF AccR"}.get(symbol),
+            "name": self.FUND_NAMES.get(symbol) or symbol.split(".")[0].replace("^", "") + (" Index" if qt == "INDEX" else " Corp" if qt == "EQUITY" else ""),
+            "long_name": {"IBCF.MU": "iShsV-S&P500 EUR Hgd U.ETF AccR", **self.FUND_NAMES}.get(symbol),
             "currency": self._currency(symbol),
             "quote_type": qt,
             "sector": self._sector.get(symbol) if qt == "EQUITY" else None,
@@ -893,7 +901,10 @@ class MockProvider:
         return [{"symbol": s, "name": self.info(s)["name"], "exchange": "MOCK",
                  "type": self._quote_type(s)} for s in hits]
 
-    ISIN_LISTINGS = {"ES0113900J37": ["SAN.MC"], "US5949181045": ["MSFT"], "XF000BTC0017": ["BTC-USD"]}
+    ISIN_LISTINGS = {"ES0113900J37": ["SAN.MC"], "US5949181045": ["MSFT"], "XF000BTC0017": ["BTC-USD"],
+                     "IE00B03HD191": ["0P00000WLG.F"], "IE0032126645": ["0P00000VC9.F"]}
+    # index (mutual) funds: Yahoo lists them under Morningstar ids (0P…) with a daily NAV
+    FUND_NAMES = {"0P00000WLG.F": "Vanguard Glb Stk Idx € Acc", "0P00000VC9.F": "Vanguard US 500 Stk Idx € Acc"}
     # a fund Yahoo lists under its ISIN (no prices) and under real tickers (prices) — for the resolver tests
     ISIN_FUNDS = {"IE00TEST0001": ("Demo MSCI World ex USA UCITS ETF 1C", ["DWXU.DE", "DWXU.L", "DWXU.MI"])}
 

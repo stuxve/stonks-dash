@@ -388,6 +388,40 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
                 res = extra[:limit] + res
         return res[:limit]
 
+    # ---- index (mutual) funds: a catalog of popular ones, and the Yahoo id (0P….F) behind an ISIN
+    @app.get("/api/funds/popular")
+    def funds_popular():
+        return [{"isin": i, "name": n, "index": ix, "region": rg} for i, n, ix, rg in seeds.POPULAR_INDEX_FUNDS]
+
+    @app.get("/api/funds/lookup")
+    def funds_lookup(isin: str = Query(..., min_length=12, max_length=12)):
+        """The Yahoo listing of a fund given its ISIN, with its last price (NAV). Mutual funds show up under a
+        Morningstar id like 0P00000WLG.F; ETFs under their exchange tickers (Xetra first)."""
+        I = isin.strip().upper()
+        if not ISIN_RE.match(I):
+            raise HTTPException(400, "Not an ISIN")
+        key = f"fundlookup:{I}"
+        hit = db.get_meta([key], 7 * 86400).get(key)
+        if hit and hit.get("symbol"):
+            return hit
+        try:
+            res = search(I, limit=10)
+        except Exception as e:  # noqa: BLE001
+            log.info("fund lookup %s failed: %s", I, e)
+            res = []
+        cands = [r for r in res if not ISIN_SYMBOL.match(r["symbol"].upper()) and not r.get("no_prices")]
+        cands.sort(key=lambda r: (0 if (r.get("type") or "").upper() in ("FUND", "MUTUALFUND") else 1,
+                                  next((i for i, x in enumerate(EXCH_ORDER) if r["symbol"].upper().endswith(x)), 99)))
+        for r in cands[:5]:
+            q = engine.quotes([r["symbol"].upper()]).get(r["symbol"].upper())
+            if q and q.ok:
+                out = {"isin": I, "symbol": r["symbol"].upper(), "name": q.name or r.get("name"), "type": q.quote_type,
+                       "price": q.price, "currency": q.currency, "last_date": q.last_date}
+                db.put_meta(key, out)
+                return out
+        return {"isin": I, "symbol": None,
+                "reason": "Yahoo has no prices for this fund: add it with a manual price (its NAV) and update it now and then."}
+
     @app.get("/api/quote/{symbol}")
     def quote(symbol: str):
         q = engine.quotes([symbol.upper()])[symbol.upper()]

@@ -1261,3 +1261,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
   border-bottom: 1px solid var(--border-soft); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ml-grp b { color: var(--text-strong); font-weight: 600; }
 .ml-grp em { font-style: normal; font-weight: 600; }
+
+/* Add a buy: popular index funds */
+.pos-funds { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; background: var(--panel-2); }
+.pos-funds summary { cursor: pointer; font-size: 13px; color: var(--accent-ink); font-weight: 500; }
+.pos-funds .hint { margin-top: 8px; }
+.pf-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 260px; overflow-y: auto; }
+.pf-grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pf-h { flex: 0 0 100%; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pf { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text-strong); font-size: 12.5px; cursor: pointer; }
+.pf:hover { border-color: var(--accent); background: var(--accent-soft); }
+.pf small { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
