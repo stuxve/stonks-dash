@@ -179,7 +179,7 @@ The size and group choices are saved per board. Period, range and currency are g
   - It uses the 2025+ savings scale (19/21/23/27/30%) and FIFO cost at the FX rate of each date.
   - It applies the **2-month rule** (losses deferred when the same security is bought 2 months before or after, and released when those shares are sold).
   - It applies the 25% offset between gains/losses and dividends, and carries losses forward for 4 years. You can add losses from years before you used the app.
-  - Withholding on dividends is deducted up to the Spanish tax on them.
+  - **Dividends and double taxation** (art. 80 LIRPF): each dividend records what the source country withheld, the Spanish 19% if your broker applies it, and the source country (automatic from the company or the listing, or picked by you). Foreign tax is credited **per country** up to the least of what was withheld, the treaty rate (15% for the US with a W-8BEN and most of Europe; Denmark has no treaty) and the Spanish tax on those dividends at your average savings rate. The table *Dividends · double taxation* shows what's credited, what was withheld above the treaty (reclaim it from that country) and what's lost. Spanish withholding is a payment on account: it comes off in full, and the *Left to pay* / *Refund* box shows the result.
   - For the current year it also shows "if you sold today" (extra tax per position), losses you could sell to offset gains, and the date until which you shouldn't buy back what you sold at a loss.
 - **Transactions** lists every buy, sale and dividend, with a yearly summary: gains, losses, net realized, gross dividends, tax withheld, net dividends and fees.
   - Sales are matched to your oldest buys first (**FIFO**) per asset and account.

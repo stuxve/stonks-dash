@@ -493,7 +493,9 @@ window.StonksLock.ready.then(() => {
   // Redraws replace the rows; keep the row you're looking at in the same place on screen (an expanded lot, a
   // live update every few seconds, rows changing height) instead of letting the page jump. At the very top of
   // the page nothing is pinned, so the heatmap stays in view.
-  const ANCHORS = "#view-portfolio tr[data-mkey], #view-portfolio tr[data-id], #p-mlist .ml-row[data-sym]";
+  // anchors only from the Holdings table / list: other sub-tabs (Transactions, Sell targets…) have rows with the same
+  // data-id for other things, and a hidden holdings row matched by mistake made the page jump while you scrolled them
+  const ANCHORS = "#p-sub-holdings tr[data-mkey], #p-sub-holdings tr[data-id], #p-mlist .ml-row[data-sym]";
   const anchorKey = (el) => (el.dataset.mkey != null ? `tr[data-mkey="${CSS.escape(el.dataset.mkey)}"]`
     : el.dataset.id != null ? `tr[data-id="${CSS.escape(el.dataset.id)}"]` : `.ml-row[data-sym="${CSS.escape(el.dataset.sym)}"]`);
   function keepScroll(fn, prefer = null) {
@@ -505,8 +507,8 @@ window.StonksLock.ready.then(() => {
     if (!a) return fn();
     const sel = anchorKey(a), top = a.getBoundingClientRect().top, inList = !!a.closest("#p-mlist");
     const out = fn();
-    const b = document.querySelector(inList ? `#p-mlist ${sel}` : `#view-portfolio ${sel}`);
-    if (b) {
+    const b = document.querySelector(inList ? `#p-mlist ${sel}` : `#p-sub-holdings ${sel}`);
+    if (b && b.getClientRects().length) {
       const dy = b.getBoundingClientRect().top - top;
       if (Math.abs(dy) > 1) window.scrollBy(0, dy);
     }
@@ -769,7 +771,7 @@ window.StonksLock.ready.then(() => {
       <td><div class="row-actions"><button class="sell" title="Sell from this account">Sell</button><button class="edit" title="Edit lot">Edit</button><button class="del" title="Delete lot">Delete</button></div></td></tr>`;
     let dc = null;
     const rowHtml = (p) => (dc = null, p.lots ? `<tr class="merged ${open.has(p.mkey) ? "open" : ""}" data-mkey="${esc(p.mkey)}">` : `<tr data-id="${p.id}">`) + `
-      <td class="asset">${p.lots ? `<button class="exp" title="Show lots">${open.has(p.mkey) ? "▾" : "▸"}</button>` : ""}<b>${esc(p.symbol || "—")}</b>${p.quote_type === "MANUAL" ? '<span class="pill">manual</span>' : ""}${p.lots ? `<span class="pill">${p.lots.length} lots</span>` : ""}${p.price_source ? `<span class="pill" title="Yahoo's prices for ${esc(p.symbol)} are short or stale, so prices, charts and alerts use ${esc(p.price_source)}, another listing of the same fund (same currency and price).">via ${esc(p.price_source)}</span>` : ""}<div class="sub">${esc(p.display_name)}</div></td>
+      <td class="asset">${p.lots ? `<button class="exp" title="Show lots">${open.has(p.mkey) ? "▾" : "▸"}</button>` : ""}<b>${esc(p.symbol || "—")}</b>${p.quote_type === "MANUAL" ? '<span class="pill">manual</span>' : ""}${!p.lots && p.orig_quantity > p.quantity && p.quantity < p.orig_quantity * 0.01 ? `<span class="pill warn" title="Only ${fmtNum(p.quantity)} of ${fmtNum(p.orig_quantity)} left after your sales. If your broker shows none, Delete removes just this leftover (rounding in the units you entered).">leftover</span>` : ""}${p.lots ? `<span class="pill">${p.lots.length} lots</span>` : ""}${p.price_source ? `<span class="pill" title="Yahoo's prices for ${esc(p.symbol)} are short or stale, so prices, charts and alerts use ${esc(p.price_source)}, another listing of the same fund (same currency and price).">via ${esc(p.price_source)}</span>` : ""}<div class="sub">${esc(p.display_name)}</div></td>
       <td>${esc(p.account || "")}${p.group_name ? `<div class="sub">${esc(p.group_name)}</div>` : ""}</td>
       ${heldCell(p.bought_at, p.lots ? "since " : "")}
       <td class="num">${fmtNum(p.quantity)}</td>
@@ -913,9 +915,8 @@ window.StonksLock.ready.then(() => {
     if (!tr) return;
     const pos = state.port.positions.find((p) => p.id === +tr.dataset.id);
     if (e.target.closest(".edit")) openPosition(pos);
-    if (e.target.closest(".del") && confirm(`Delete this buy of ${pos.symbol || pos.display_name}?`)) {
-      try { await api(`/api/positions/${pos.id}`, { method: "DELETE" }); } catch (err) { alert(err.message); }
-      loadPortfolio(true);
+    if (e.target.closest(".del")) {
+      try { if (await deleteBuy(pos)) loadPortfolio(true); } catch (err) { alert(err.message); }
     }
   });
   $("#p-combine").addEventListener("change", (e) => { saveSettings({ p_combine: e.target.checked }); drawPortfolio(); });
@@ -1513,9 +1514,25 @@ window.StonksLock.ready.then(() => {
       loadPortfolio(true);
     } catch (e) { err.textContent = e.message; err.hidden = false; }
   });
+  // A buy that a sale already used in part can't be deleted (the sale's P&L needs it): remove only what's left.
+  // That's the usual fix for a leftover your broker doesn't show — the units typed in were rounded up.
+  async function deleteBuy(p) {
+    const name = p.symbol || p.display_name || p.name;
+    const live = state.port?.positions.find((x) => x.id === p.id) || p;
+    const orig = live.orig_quantity ?? live.quantity, left = live.quantity, sold = orig - left;
+    if (sold > 1e-9 && left > 1e-9) {
+      if (!confirm(`${fmtNum(sold)} of this buy of ${name} were already sold, so the buy has to stay for that sale's P&L.\n\n`
+        + `Remove only what's left (${fmtNum(left)})?\n\nDo this when your broker shows nothing left: the difference is rounding in the units you entered. The sale and its gain or loss don't change.`)) return false;
+      await api(`/api/positions/${p.id}/trim`, { method: "POST" });
+      return true;
+    }
+    if (!confirm(`Delete this buy of ${name}?`)) return false;
+    await api(`/api/positions/${p.id}`, { method: "DELETE" });
+    return true;
+  }
   $("#pos-delete").addEventListener("click", async () => {
-    if (!editingPos || !confirm(`Delete this buy of ${editingPos.symbol || editingPos.display_name || editingPos.name}?`)) return;
-    try { await api(`/api/positions/${editingPos.id}`, { method: "DELETE" }); } catch (err) {
+    if (!editingPos) return;
+    try { if (!(await deleteBuy(editingPos))) return; } catch (err) {
       $("#pos-error").textContent = err.message; $("#pos-error").hidden = false; return;
     }
     dlgPos.close();

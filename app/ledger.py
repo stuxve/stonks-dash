@@ -146,10 +146,12 @@ def realized(lots: list[dict], sells: list[dict], divs: list[dict], fr: FifoResu
         rate = fx.at(d["currency"], tx_date(d))
         gross = float(d.get("amount") or 0) * rate
         wh = float(d.get("withholding") or 0) * rate
-        per_div[d["id"]] = {"gross": gross, "withholding": wh, "net": gross - wh}
+        wh_es = float(d.get("withholding_es") or 0) * rate
+        per_div[d["id"]] = {"gross": gross, "withholding": wh, "withholding_es": wh_es, "net": gross - wh - wh_es}
 
     years: dict[int, dict] = defaultdict(lambda: {"gains": 0.0, "losses": 0.0, "net": 0.0, "proceeds": 0.0,
-                                                  "div_gross": 0.0, "div_withholding": 0.0, "div_net": 0.0,
+                                                  "div_gross": 0.0, "div_withholding": 0.0, "div_withholding_es": 0.0,
+                                                  "div_net": 0.0,
                                                   "fees": 0.0, "sells": 0})
     for s in sells:
         r = per_sell.get(s["id"])
@@ -168,6 +170,7 @@ def realized(lots: list[dict], sells: list[dict], divs: list[dict], fr: FifoResu
         r, y = per_div[d["id"]], years[tx_date(d).year]
         y["div_gross"] += r["gross"]
         y["div_withholding"] += r["withholding"]
+        y["div_withholding_es"] += r["withholding_es"]
         y["div_net"] += r["net"]
     for lot in lots:
         if lot.get("fees"):

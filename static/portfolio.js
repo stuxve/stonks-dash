@@ -792,7 +792,7 @@ window.StonksPortfolio = function (ctx) {
     yt.tBodies[0].innerHTML = years.map(([y, r]) => `<tr><td><b>${y}</b></td><td class="num">${r.sells}</td>
       <td class="num ${r.gains ? "up" : ""}">${r.gains ? fmtSigned(r.gains, b) : "—"}</td><td class="num ${r.losses ? "down" : ""}">${r.losses ? fmtSigned(r.losses, b) : "—"}</td>
       <td class="num ${cls(r.net)}"><b>${fmtSigned(r.net, b)}</b></td>
-      <td class="num">${r.div_gross ? fmtMoney(r.div_gross, b) : "—"}</td><td class="num">${r.div_withholding ? fmtMoney(r.div_withholding, b) : "—"}</td>
+      <td class="num">${r.div_gross ? fmtMoney(r.div_gross, b) : "—"}</td><td class="num">${r.div_withholding || r.div_withholding_es ? fmtMoney((r.div_withholding || 0) + (r.div_withholding_es || 0), b) : "—"}</td>
       <td class="num">${r.div_net ? fmtMoney(r.div_net, b) : "—"}</td><td class="num">${r.fees ? fmtMoney(r.fees, b) : "—"}</td></tr>`).join("")
       || `<tr><td colspan="9" class="hint">No sales or dividends recorded yet. Use <b>Sell</b> or <b>Dividend</b> above.</td></tr>`;
 
@@ -822,7 +822,7 @@ window.StonksPortfolio = function (ctx) {
         extra = e.lots?.length ? `<div class="sub">FIFO: ${e.lots.map((l) => `${fmtNum(l.qty)} from ${fmtDate(l.bought_at)}`).join(" · ")}</div>` : "";
       } else {
         price = "";
-        extra = `<div class="sub">gross ${fmtPrice(e.gross_native, e.currency)}${e.withholding_native ? ` · withheld ${fmtPrice(e.withholding_native, e.currency)}` : ""}</div>`;
+        extra = `<div class="sub">gross ${fmtPrice(e.gross_native, e.currency)}${e.withholding_native ? ` · withheld abroad ${fmtPrice(e.withholding_native, e.currency)}` : ""}${e.withholding_es_native ? ` · Spain ${fmtPrice(e.withholding_es_native, e.currency)}` : ""}${e.country ? ` · ${esc(e.country)}` : ""}</div>`;
       }
       return `<tr data-kind="${e.kind}" data-id="${e.id}">
         <td>${fmtDate(e.date)}${e.kind === "BUY" && !e.date_known ? '<div class="sub" title="Set the purchase date by editing this buy">date not set</div>' : ""}</td>
@@ -914,6 +914,13 @@ window.StonksPortfolio = function (ctx) {
     if (q) form.quantity.value = +q.toFixed(10);
   });
 
+  // source countries for the dividend dialog (codes as the Spanish tax estimate uses them: app/tax.py)
+  const DIV_COUNTRIES = [["US", "United States"], ["ES", "Spain"], ["DE", "Germany"], ["FR", "France"], ["NL", "Netherlands"],
+    ["IT", "Italy"], ["CH", "Switzerland"], ["GB", "United Kingdom"], ["IE", "Ireland"], ["BE", "Belgium"], ["PT", "Portugal"],
+    ["SE", "Sweden"], ["NO", "Norway"], ["FI", "Finland"], ["DK", "Denmark"], ["AT", "Austria"], ["LU", "Luxembourg"],
+    ["CA", "Canada"], ["AU", "Australia"], ["JP", "Japan"], ["HK", "Hong Kong"], ["CN", "China"], ["KR", "South Korea"],
+    ["TW", "Taiwan"], ["IN", "India"], ["BR", "Brazil"], ["MX", "Mexico"]];
+  form.country.innerHTML = `<option value="">Automatic (from the company)</option>` + DIV_COUNTRIES.map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
   function openTx(mode, data = {}) {
     txMode = mode;
     editing = data.id ? data : null;
@@ -926,7 +933,7 @@ window.StonksPortfolio = function (ctx) {
     form.currency.value = base();
     form.date.max = iso(new Date());
     form.date.value = iso(new Date());
-    for (const k of ["symbol", "account", "date", "quantity", "price", "fees", "amount", "withholding", "currency", "notes"]) {
+    for (const k of ["symbol", "account", "date", "quantity", "price", "fees", "amount", "withholding", "withholding_es", "country", "currency", "notes"]) {
       if (data[k] != null && form[k]) form[k].value = data[k];
     }
     $("#acct-list").innerHTML = [...new Set((state.port?.positions || []).map((x) => x.account).filter(Boolean))].map((a) => `<option value="${esc(a)}">`).join("");
@@ -946,12 +953,14 @@ window.StonksPortfolio = function (ctx) {
       notes: form.notes.value.trim() || null,
     };
     if (txMode === "SELL") Object.assign(body, { quantity: num(form.quantity), price: num(form.price), fees: num(form.fees) });
-    else Object.assign(body, { amount: num(form.amount), withholding: num(form.withholding) });
+    else Object.assign(body, { amount: num(form.amount), withholding: num(form.withholding), withholding_es: num(form.withholding_es),
+      country: form.country.value || null });
     const err = $("#tx-error");
     const fail = (m) => { err.textContent = m; err.hidden = false; };
     if (!body.symbol || !body.date) return fail("Symbol and date are required.");
     if (txMode === "SELL" && !(body.quantity > 0 && body.price != null)) return fail("Enter the quantity sold and the price.");
     if (txMode === "DIVIDEND" && !(body.amount > 0)) return fail("Enter the gross dividend amount.");
+    if (txMode === "DIVIDEND" && (body.withholding || 0) + (body.withholding_es || 0) > body.amount) return fail("The withholding can't be more than the gross dividend.");
     try {
       if (editing) { const { type, ...rest } = body; await api(`/api/transactions/${editing.id}`, { method: "PATCH", body: rest }); }
       else await api("/api/transactions", { method: "POST", body });

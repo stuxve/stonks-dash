@@ -78,12 +78,13 @@ POSITION_FIELDS = ("symbol", "name", "quantity", "avg_cost", "currency", "accoun
                    "group_name", "manual_price", "notes", "bought_at", "fees",
                    "target_price", "stop_price", "trail_pct", "atr_k")
 TX_FIELDS = ("type", "symbol", "account", "date", "quantity", "price", "amount", "withholding",
-             "currency", "fees", "notes")
+             "currency", "fees", "notes", "withholding_es", "country")
 
 # columns added after the first release: (table, column, type)
 MIGRATIONS = [("positions", "bought_at", "TEXT"), ("positions", "fees", "REAL"),
               ("positions", "target_price", "REAL"), ("positions", "stop_price", "REAL"),
-              ("positions", "trail_pct", "REAL"), ("positions", "atr_k", "REAL")]
+              ("positions", "trail_pct", "REAL"), ("positions", "atr_k", "REAL"),
+              ("transactions", "withholding_es", "REAL"), ("transactions", "country", "TEXT")]
 
 
 class DB:
@@ -261,7 +262,7 @@ class DB:
         for k in TX_FIELDS:
             if k in data:
                 v = data[k]
-                if k in ("symbol", "currency", "type") and v:
+                if k in ("symbol", "currency", "type", "country") and v:
                     v = str(v).strip().upper()
                 if k == "date" and v is not None:
                     v = str(v)

@@ -411,6 +411,7 @@
       <div class="kpis small" id="tax-kpis"></div>
       <div class="callout warn" id="tax-warnings" hidden></div>
       <div id="tax-detail"></div>
+      <div id="tax-divs"></div>
       <h3 class="sub-h">Sales</h3>
       <div class="table-wrap"><table class="grid" id="tax-sales"><thead></thead><tbody></tbody></table></div>
       <div id="tax-now">
@@ -641,14 +642,16 @@
     </div>
     <div class="row" data-mode="DIVIDEND">
       <label class="field grow">Gross amount<input name="amount" type="number" step="any" min="0"></label>
-      <label class="field grow">Withheld at source<input name="withholding" type="number" step="any" min="0" placeholder="0"></label>
+      <label class="field grow" title="What the company's country kept: US 15% with a W-8BEN (30% without), Germany 26.375%, France 25%, Switzerland 35%…">Withheld abroad<input name="withholding" type="number" step="any" min="0" placeholder="0"></label>
+      <label class="field grow" title="The 19% a broker that reports to Hacienda keeps. It's a payment on account: it comes off your tax in full.">Spanish withholding<input name="withholding_es" type="number" step="any" min="0" placeholder="0"></label>
+      <label class="field">Source country<select name="country"><option value="">Automatic</option></select></label>
     </div>
     <div class="row">
       <label class="field">Currency<select name="currency"></select></label>
       <label class="field grow">Notes<input name="notes" type="text"></label>
     </div>
     <p class="hint" data-mode="SELL">Sales are matched to your oldest buys first (FIFO, per asset and account), the way Hacienda computes the gain.</p>
-    <p class="hint" data-mode="DIVIDEND">Enter what the broker reports: gross dividend and the tax withheld (e.g. 15% for US stocks with W-8BEN).</p>
+    <p class="hint" data-mode="DIVIDEND">Enter what the broker reports: the gross dividend, the tax kept by the company's country (e.g. 15% for US stocks with a W-8BEN) and, if your broker applies it, the Spanish 19%. Only the treaty rate of foreign tax (usually 15%) comes off your Spanish tax; the rest you reclaim from that country. The source country is taken from the company unless you pick one.</p>
     <div id="tx-error" class="error" hidden></div>
   </form>
   <div class="dlg-foot">

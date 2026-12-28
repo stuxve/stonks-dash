@@ -85,7 +85,9 @@ class TxIn(BaseModel):
     quantity: float | None = Field(default=None, gt=0)
     price: float | None = Field(default=None, ge=0)
     amount: float | None = Field(default=None, gt=0)
-    withholding: float | None = Field(default=None, ge=0)
+    withholding: float | None = Field(default=None, ge=0)          # tax withheld abroad (source country)
+    withholding_es: float | None = Field(default=None, ge=0)       # Spanish withholding (pago a cuenta)
+    country: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")   # source country; empty = automatic
     currency: str | None = None
     fees: float | None = Field(default=None, ge=0)
     notes: str | None = None
@@ -231,7 +233,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
     QUOTE_TTL = max(30.0, engine.recent_ttl)
     SETTINGS_AFFECTING_DATA = {"base_currency", "benchmark", "price_sources", "account_fees", "ranges", "alerts",
                                "sell_targets", "worker", "risk_proxies", "fund_profiles", "fund_ter", "tax_brackets",
-                               "tax_prior_losses"}
+                               "tax_prior_losses", "tax_treaty_rates"}
     BASE_QUOTE_TTL = engine.recent_ttl
 
     def _live_raw() -> int:
@@ -577,6 +579,24 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         db.update_position(pos_id, d)
         return {"ok": True}
 
+    @app.post("/api/positions/{pos_id}/trim")
+    def trim_position(pos_id: int):
+        """Drop the part of a buy that's still held, keeping the part your sales already used. For leftovers your
+        broker doesn't show (the units you typed were rounded up): the sales and their P&L stay exactly as they are."""
+        lots = db.list_positions()
+        cur = next((x for x in lots if x["id"] == pos_id), None)
+        if cur is None:
+            raise HTTPException(404, "position not found")
+        rem = ledger.fifo(lots, _sells()).remaining.get(pos_id, cur["quantity"])
+        used = round(float(cur["quantity"]) - rem, 10)
+        if used <= ledger.EPS:
+            raise HTTPException(400, "Nothing of this buy was sold yet: delete it instead.")
+        if rem <= ledger.EPS:
+            return {"ok": True, "quantity": cur["quantity"], "removed": 0.0}
+        _check_fifo([{**x, "quantity": used} if x["id"] == pos_id else x for x in lots], _sells(), editing_buy=True)
+        db.update_position(pos_id, {"quantity": used})
+        return {"ok": True, "quantity": used, "removed": rem}
+
     @app.delete("/api/positions/{pos_id}", status_code=204)
     def delete_position(pos_id: int):
         _check_fifo([x for x in db.list_positions() if x["id"] != pos_id], _sells(), editing_buy=True)
@@ -598,7 +618,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         if typ == "DIVIDEND":
             if not t.get("amount"):
                 raise HTTPException(400, "a dividend needs an amount")
-            if (t.get("withholding") or 0) > t["amount"]:
+            if (t.get("withholding") or 0) + (t.get("withholding_es") or 0) > t["amount"] + 1e-9:
                 raise HTTPException(400, "withholding can't exceed the gross amount")
 
     @app.get("/api/transactions")
@@ -840,6 +860,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             r = rz["per_div"].get(t["id"]) or {}
             events.append({"kind": "DIVIDEND", "id": t["id"], "date": t["date"], "symbol": t["symbol"],
                            "account": t["account"], "gross_native": t["amount"], "withholding_native": t["withholding"],
+                           "withholding_es_native": t.get("withholding_es"), "country": t.get("country"),
                            "currency": t["currency"], "notes": t["notes"], "amount": r.get("net"),
                            "gross": r.get("gross"), "withholding": r.get("withholding")})
         events.sort(key=lambda e: (e["date"], e["kind"] != "BUY"), reverse=True)
@@ -880,6 +901,17 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         year = year or date.today().year
         return snap.get_or(f"tax:{year}", 10 * 60, lambda: _tax_view(year))
 
+    def _div_countries(divs: list[dict]) -> dict:
+        """Source country of each dividend: the one you picked, else the company's (Yahoo), else the listing."""
+        syms = sorted({t["symbol"] for t in divs if t.get("symbol") and not t.get("country")})
+        try:
+            meta = engine.meta(syms) if syms else {}
+        except Exception as e:  # noqa: BLE001 — fall back to the listing's suffix
+            log.info("dividend countries: meta failed: %s", e)
+            meta = {}
+        return {t["id"]: tax.dividend_country(t["symbol"], (meta.get(t["symbol"]) or {}).get("country"), t.get("country"))
+                for t in divs}
+
     def _tax_view(year: int):
         cur_base = "EUR"   # Spanish IRPF is always computed in euros
         today = date.today()
@@ -891,7 +923,10 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         ccys = {x["currency"] for x in lots} | {t["currency"] for t in sells + divs}
         fx = _fxbook(cur_base, ccys, min(dates) if dates else today)
         rz = ledger.realized(lots, sells, divs, fr, fx)
-        comp = tax.compute_years(lots, sells, divs, fr, rz, prior, brackets, through=max(year, today.year))
+        treaty = st.get("tax_treaty_rates") or {}
+        countries = _div_countries(divs)
+        comp = tax.compute_years(lots, sells, divs, fr, rz, prior, brackets, through=max(year, today.year),
+                                 countries=countries, treaty=treaty)
         years = comp["years"]
         ws = comp["wash"]
         lots_by_id = {x["id"]: x for x in lots}
@@ -911,7 +946,8 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
                           "rebuy_until": two_m(ledger.tx_date(t)) if r["gain"] < 0 else None})
         released = [{"date": d.isoformat(), "amount": a, "symbol": lots_by_id[lid]["symbol"]}
                     for d, a, _sid, lid in ws["released"] if d.year == year]
-        dividends = [{"date": t["date"], "symbol": t["symbol"], **rz["per_div"][t["id"]]}
+        dividends = [{"date": t["date"], "symbol": t["symbol"], "country": countries.get(t["id"]),
+                      "country_auto": not t.get("country"), **rz["per_div"][t["id"]]}
                      for t in divs if ledger.tx_date(t).year == year]
 
         # what-if for the current year: selling each open position today
@@ -937,7 +973,7 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
         for a in by_sym.values():
             gain = a["value"] - a["cost"]
             sim.append({**a, "accounts": sorted(a["accounts"]), "gain": gain,
-                        "tax": tax.marginal(cy, carry_in, gain, brackets)})
+                        "tax": tax.marginal(cy, carry_in, gain, brackets, treaty)})
         sim.sort(key=lambda x: x["gain"])
         total_gain = sum(x["gain"] for x in sim)
         harvest = [{**x, "saving": -x["tax"], "rebuy_until": two_m(today)} for x in sim if x["gain"] < -0.005]
@@ -952,15 +988,17 @@ def build_app(db_path: str | None = None, provider: str | None = None, require_p
             warnings.append({"kind": "deferred", "symbol": p["symbol"], "amount": p["amount"]})
         for y in years.values():
             y.pop("_carry_in_raw", None)
+            y.pop("_div", None)
         return {
             "year": year, "today": today.isoformat(), "currency": "EUR", "brackets": brackets,
             "prior_losses": prior,
             "years": [years[y] for y in sorted(years, reverse=True)],
             "selected": years[year], "sales": sales, "released": released, "dividends": dividends,
             "simulation": {"positions": sim, "sell_all_gain": total_gain,
-                           "sell_all_tax": tax.marginal(cy, carry_in, total_gain, brackets) if sim else 0.0,
+                           "sell_all_tax": tax.marginal(cy, carry_in, total_gain, brackets, treaty) if sim else 0.0,
                            "year_now": cy},
             "harvest": harvest, "warnings": warnings, "fx_approx": sorted(fx.approx),
+            "treaty_rates": {**tax.TREATY_RATES, **{k.upper(): v for k, v in treaty.items()}},
         }
 
     # ------------------------------------------------------------------ sell targets

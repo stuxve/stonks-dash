@@ -1273,3 +1273,4 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
   border: 1px solid var(--border); background: var(--panel); color: var(--text-strong); font-size: 12.5px; cursor: pointer; }
 .pf:hover { border-color: var(--accent); background: var(--accent-soft); }
 .pf small { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+#tax-divs .hint { margin-top: 8px; }

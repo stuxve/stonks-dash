@@ -201,9 +201,11 @@ window.StonksInsights = function (ctx) {
     $("#tax-kpis").innerHTML = [
       kpi("Gains & losses (computable)", `<span class="${cls(y.gp)}">${eurS(y.gp)}</span>`,
         `${y.gains ? `gains ${eurS(y.gains)}` : "no gains"}${y.losses ? ` · losses ${eurS(y.losses)}` : ""}${y.blocked ? ` · <span class="warn-t">${eur(-y.blocked)} of loss deferred (2-month rule)</span>` : ""}${y.released ? ` · released ${eurS(y.released)}` : ""}`),
-      kpi("Dividends (gross)", eur(y.rcm), y.withheld ? `withheld ${eur(y.withheld)}` : ""),
+      kpi("Dividends (gross)", eur(y.rcm), [y.withheld ? `withheld abroad ${eur(y.withheld)}` : "", y.withheld_es ? `in Spain ${eur(y.withheld_es)}` : ""].filter(Boolean).join(" · ")),
       kpi("Taxable savings base", eur(y.base), `average rate ${pct1(y.avg_rate * 100)}`),
-      kpi(isNow ? "Estimated tax so far" : "Estimated tax", eur(toPay), y.dd_deduction ? `${eur(y.tax)} − ${eur(y.dd_deduction)} withheld at source` : "before any Spanish withholding you already had"),
+      kpi(isNow ? "Estimated tax so far" : "Estimated tax", eur(toPay), y.dd_deduction ? `${eur(y.tax)} − ${eur(y.dd_deduction)} foreign tax credit` : "no foreign tax to credit"),
+      kpi(y.to_pay < -0.005 ? "Refund" : "Left to pay", `<span class="${y.to_pay < -0.005 ? "up" : ""}">${eur(Math.abs(y.to_pay))}</span>`,
+        y.withheld_es ? `after ${eur(y.withheld_es)} Spanish withholding already paid` : "no Spanish withholding recorded"),
     ].join("");
     // brackets & compensation
     const br = y.brackets.map((p) => `<tr><td>${eur(p.from)} – ${p.to == null ? "∞" : eur(p.to)}</td><td class="num">${(p.rate * 100).toFixed(0)}%</td><td class="num">${eur(p.amount)}</td><td class="num">${eur(p.tax)}</td></tr>`).join("");
@@ -221,6 +223,23 @@ window.StonksInsights = function (ctx) {
         <div><h4>Offsets & carry-forward</h4>${comp.length ? `<ul class="plain">${comp.map((x) => `<li>${x}</li>`).join("")}</ul>` : '<p class="hint">Nothing to offset.</p>'}
           ${y.carry_in?.length ? `<p class="hint">Losses available at the start of ${d.year}: ${y.carry_in.map((c) => `${eur(c.amount)} (${c.year})`).join(", ")}</p>` : ""}</div>
       </div>`;
+
+    // dividends: double taxation, per source country (art. 80 LIRPF)
+    const dc = y.dd_countries || [];
+    const ccName = (r) => (r.country ? `${esc(r.name)} <span class="sub">${esc(r.country)}</span>` : '<span class="sub">unknown country</span>');
+    $("#tax-divs").innerHTML = dc.length ? `<h3 class="sub-h">Dividends · double taxation</h3>
+      <div class="table-wrap"><table class="grid"><thead><tr><th>Source country</th><th class="num">Gross</th><th class="num">Withheld abroad</th>
+        <th class="num" title="What Spain's treaty with that country lets you credit (usually 15% of the gross)">Treaty limit</th>
+        <th class="num" title="Comes off your Spanish tax: the least of what was withheld, the treaty limit and the Spanish tax on those dividends">Credited in Spain</th>
+        <th class="num" title="Withheld above the treaty rate: reclaim it from that country (e.g. the IRS — or file a W-8BEN so it doesn't happen)">Reclaim abroad</th>
+        <th class="num" title="Allowed by the treaty but more than the Spanish tax on those dividends, or no treaty: lost">Lost</th></tr></thead>
+        <tbody>${dc.map((r) => `<tr><td>${ccName(r)}</td><td class="num">${eur(r.gross)}</td>
+          <td class="num">${eur(r.withheld)}${r.withheld_pct != null ? `<div class="sub">${pct1(r.withheld_pct)}</div>` : ""}</td>
+          <td class="num">${r.treaty_rate != null ? `${r.treaty_rate}%` : `<span class="sub" title="No treaty rate known: only the Spanish tax limits the credit">none</span>`}</td>
+          <td class="num up"><b>${eur(r.deductible)}</b></td>
+          <td class="num ${r.reclaimable > 0.005 ? "warn-t" : ""}">${r.reclaimable > 0.005 ? eur(r.reclaimable) : "—"}</td>
+          <td class="num ${r.not_deductible > 0.005 ? "down" : ""}">${r.not_deductible > 0.005 ? eur(r.not_deductible) : "—"}</td></tr>`).join("")}</tbody></table></div>
+      <p class="hint">Per source country, the credit is the least of what was withheld, the treaty rate (15% for the US and most of Europe) and the Spanish tax on those dividends at your average savings rate. Spanish withholding isn't here: it's a payment on account and comes off in full (see "${y.to_pay < -0.005 ? "Refund" : "Left to pay"}").${y.reclaimable > 0.005 ? ` <b>${eur(y.reclaimable)}</b> was withheld above the treaty rate: reclaim it from that country, or file the form (W-8BEN for the US) so it isn't withheld again.` : ""}</p>` : "";
 
     // warnings
     const w = d.warnings.map((x) => x.kind === "rebuy"
@@ -269,7 +288,7 @@ window.StonksInsights = function (ctx) {
     // prior losses editor
     const pl = d.prior_losses || {};
     $("#tax-prior").innerHTML = Object.entries(pl).sort().map(([yr, v]) => `<span class="chip-in">${yr}: ${eur(v)} <button data-y="${yr}" title="Remove">✕</button></span>`).join("") || '<span class="sub">none</span>';
-    $("#tax-note").textContent = `Estimate for Spain (territorio común) in EUR — not tax advice. Uses FIFO per asset and account, the FX of each date, the ${d.year} savings scale, the 25% offset limit, 4-year carry-forward and the 2-month rule. Doesn't include regional rules, other savings income (interest, funds outside this app) or the foreign-tax limits per treaty.`
+    $("#tax-note").textContent = `Estimate for Spain (territorio común) in EUR — not tax advice. Uses FIFO per asset and account, the FX of each date, the ${d.year} savings scale, the 25% offset limit, 4-year carry-forward and the 2-month rule. Dividends: foreign tax is credited per source country up to the treaty rate and the Spanish tax; Spanish withholding comes off in full. Doesn't include regional rules or other savings income (interest, funds outside this app).`
       + (d.fx_approx?.length ? ` No FX history for ${d.fx_approx.join(", ")}: today's rate used.` : "");
   }
   $("#tax-prior-add").addEventListener("click", async () => {
